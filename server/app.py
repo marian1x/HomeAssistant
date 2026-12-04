@@ -438,7 +438,7 @@ async def tesla_drive(drive_id: int, request: Request):
     peer, _, _ = await access(request, 'control')
     if drive_id < 1:
         raise Rejected('Deplasare inexistenta.', 404)
-    return await peer.call({'type': 'home_energy_policy/tesla_drive', 'id': drive_id})
+    return await peer.call({'type': 'home_energy_policy/tesla_drive', 'drive_id': drive_id})
 
 
 @app.post(BASE + '/api/tesla/limit')

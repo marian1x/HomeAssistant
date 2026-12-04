@@ -80,3 +80,37 @@ def test_peer_token_refresh_serializes_concurrent_callers(monkeypatch, tmp_path)
     tokens = asyncio.run(run())
     assert tokens == ['new-token', 'new-token', 'new-token']
     assert calls['n'] == 1
+
+
+def test_peer_call_enforces_strictly_increasing_ws_ids(tmp_path):
+    import json
+    from server.store import Store
+
+    store = Store(tmp_path)
+    _, sid = store.create({'access_token': 'ok', 'refresh_token': 'r1', 'expires_at': time.time() + 3600})
+    peer = Peer(sid, store, 'http://127.0.0.1:8123', 'https://salavat.home.ro/casa/', lambda *_: None)
+    sent_ids = []
+
+    class SlowSocket:
+        async def send(self, raw):
+            msg = json.loads(raw)
+            # Without _send_lock, a slower earlier call would land on the wire after a faster later one.
+            await asyncio.sleep(0.03 if msg['id'] == 1 else 0.0)
+            sent_ids.append(msg['id'])
+            fut = peer.pending.get(msg['id'])
+            if fut and not fut.done():
+                fut.set_result({'echo': msg['id']})
+
+    peer.socket = SlowSocket()
+    peer.connected = True
+
+    async def run():
+        return await asyncio.gather(
+            peer.call({'type': 'ping', 'id': 999}),
+            peer.call({'type': 'ping'}),
+            peer.call({'type': 'ping'}),
+        )
+
+    results = asyncio.run(run())
+    assert sent_ids == [1, 2, 3]
+    assert [r['echo'] for r in results] == [1, 2, 3]

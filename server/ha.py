@@ -31,6 +31,7 @@ class Peer:
         self.last_command = {}
         self.command_lock = asyncio.Lock()
         self._token_lock = asyncio.Lock()
+        self._send_lock = asyncio.Lock()
         self.metadata_task = None
         self.metadata_dirty = False
         self.event_revision = 0
@@ -125,17 +126,23 @@ class Peer:
     async def call(self, data, setup=False):
         if not self.socket or (not setup and not self.connected):
             raise Rejected('Home Assistant este deconectat. Comanda nu a fost pusa in asteptare.', 409)
-        self.sequence += 1
-        request_id = self.sequence
         future = asyncio.get_running_loop().create_future()
-        self.pending[request_id] = future
+        request_id = None
         try:
-            await self.socket.send(json.dumps({'id': request_id, **data}))
+            async with self._send_lock:
+                if not self.socket or (not setup and not self.connected):
+                    raise Rejected('Home Assistant este deconectat. Comanda nu a fost pusa in asteptare.', 409)
+                self.sequence += 1
+                request_id = self.sequence
+                self.pending[request_id] = future
+                # Put 'id' last so payload keys can never overwrite HA's monotonic WS message id.
+                await self.socket.send(json.dumps({**data, 'id': request_id}))
             return await asyncio.wait_for(future, 12)
         except asyncio.TimeoutError:
             raise Rejected('Confirmarea HA nu a sosit. Verifica starea inainte de a retrimite comanda.', 504)
         finally:
-            self.pending.pop(request_id, None)
+            if request_id is not None:
+                self.pending.pop(request_id, None)
 
     async def run(self):
         retry = 1
@@ -146,7 +153,9 @@ class Peer:
                 parts = urlparse(self.ha_url)
                 url = ('wss' if parts.scheme == 'https' else 'ws') + '://' + parts.netloc + parts.path.rstrip('/') + '/api/websocket'
                 async with websockets.connect(url, open_timeout=10, ping_interval=20, ping_timeout=15, max_size=16 * 1024 * 1024) as socket:
-                    self.socket = socket
+                    async with self._send_lock:
+                        self.socket = socket
+                        self.sequence = 0
                     first = json.loads(await socket.recv())
                     if first.get('type') != 'auth_required':
                         raise RuntimeError('Unexpected HA authentication response')

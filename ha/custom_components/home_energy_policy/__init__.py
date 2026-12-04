@@ -54,12 +54,12 @@ async def async_setup(hass, config):
             connection.send_result(msg['id'], await journal.listing(msg['days']))
     websocket_api.async_register_command(hass, tesla_log)
 
-    @websocket_api.websocket_command({vol.Required('type'): DOMAIN + '/tesla_drive', vol.Required('id'): vol.All(int, vol.Range(min=1))})
+    @websocket_api.websocket_command({vol.Required('type'): DOMAIN + '/tesla_drive', vol.Required('drive_id'): vol.All(int, vol.Range(min=1))})
     @websocket_api.async_response
     async def tesla_drive(hass, connection, msg):
         journal = journal_for(connection, msg)
         if journal:
-            drive = await journal.drive(msg['id'])
+            drive = await journal.drive(msg['drive_id'])
             if drive is None:
                 connection.send_error(msg['id'], 'not_found', 'Deplasare inexistenta.')
             else:
