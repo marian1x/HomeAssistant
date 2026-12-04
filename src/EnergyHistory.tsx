@@ -5,13 +5,13 @@ import { format } from './model';
 
 // Colors follow the entity everywhere in the app (see --energy-* tokens in theme.css).
 const SERIES = [
-  { key: 'solar', name: 'Productie solara', color: 'var(--energy-solar)' },
-  { key: 'load', name: 'Consum casa', color: 'var(--energy-load)' },
+  { key: 'solar', name: 'Producție solară', color: 'var(--energy-solar)' },
+  { key: 'load', name: 'Consum casă', color: 'var(--energy-load)' },
   { key: 'battery', name: 'Din baterie', color: 'var(--energy-battery)' },
-  { key: 'grid', name: 'Din retea', color: 'var(--energy-grid)' },
+  { key: 'grid', name: 'Din rețea', color: 'var(--energy-grid)' },
 ] as const;
 type Key = typeof SERIES[number]['key'];
-const PERIODS = [['day', 'Zi'], ['week', 'Saptamana'], ['month', 'Luna'], ['year', 'An']];
+const PERIODS = [['day', 'Zi'], ['week', 'Săptămână'], ['month', 'Lună'], ['year', 'An']];
 const zone = { timeZone: 'Europe/Bucharest' } as const;
 const tickFormat: Record<string, Intl.DateTimeFormatOptions> = {
   day: { hour: '2-digit', minute: '2-digit' },
@@ -56,16 +56,16 @@ export default function EnergyHistory({ authenticated, history, loading, error, 
   const ownShare = !power && loadPaired !== null && gridPaired !== null && loadPaired > 0 ? Math.max(0, Math.min(100, (1 - gridPaired / loadPaired) * 100)) : null;
   // Day statistics are 5-minute means (kW, power); longer periods are energy changes (kWh).
   const summary: [string, number | null, string, string][] = power ? [
-    ['Varf solar', max(values(points, 'solar')), 'kW', 'solar'],
+    ['Vârf solar', max(values(points, 'solar')), 'kW', 'solar'],
     ['Consum mediu', mean(values(points, 'load')), 'kW', 'load'],
-    ['Varf consum', max(values(points, 'load')), 'kW', 'load'],
-    ['Din retea, mediu', mean(values(points, 'grid')), 'kW', 'grid'],
+    ['Vârf consum', max(values(points, 'load')), 'kW', 'load'],
+    ['Din rețea, mediu', mean(values(points, 'grid')), 'kW', 'grid'],
   ] : [
     ['Produs solar', sum(values(points, 'solar')), 'kWh', 'solar'],
-    ['Consum casa', sum(values(points, 'load')), 'kWh', 'load'],
+    ['Consum casă', sum(values(points, 'load')), 'kWh', 'load'],
     ['Din baterie', sum(values(points, 'battery')), 'kWh', 'battery'],
-    ['Din retea', sum(values(points, 'grid')), 'kWh', 'grid'],
-    ['Fara retea', ownShare, '%', 'share'],
+    ['Din rețea', sum(values(points, 'grid')), 'kWh', 'grid'],
+    ['Fără rețea', ownShare, '%', 'share'],
   ];
   const tooltip = ({ active, payload, label }: any) => {
     if (!active || !payload?.length) return null;
@@ -75,16 +75,16 @@ export default function EnergyHistory({ authenticated, history, loading, error, 
       {visible.map(s => <div key={s.key}><i style={{ background: s.color }} /><strong>{typeof row[s.key] === 'number' ? format(row[s.key], 2) : '--'}<small> {unit}</small></strong><span>{s.name}</span></div>)}
     </div>;
   };
-  const empty = !authenticated ? 'Istoricul este disponibil dupa autentificare.' : error || (history ? 'Nu exista inca statistici pentru aceasta perioada.' : 'Se incarca istoricul...');
+  const empty = !authenticated ? 'Istoricul este disponibil după autentificare.' : error || (history ? 'Nu există încă statistici pentru această perioadă.' : 'Se încarcă istoricul...');
   return <section className="chart-section history-chart" aria-busy={loading}>
     <div className="section-top">
-      <div><span className="eyebrow">ANALIZA ENERGETICA</span><h2>{power ? 'Putere in ultimele 24 de ore' : 'Energie in perioada selectata'}</h2></div>
-      <div className="segmented" aria-label="Perioada">{PERIODS.map(([key, title]) => <button key={key} className={period === key ? 'selected' : ''} aria-pressed={period === key} onClick={() => onPeriod(key)}>{title}</button>)}</div>
+      <div><span className="eyebrow">ANALIZĂ ENERGETICĂ</span><h2>{power ? 'Putere în ultimele 24 de ore' : 'Energie în perioada selectată'}</h2></div>
+      <div className="segmented" aria-label="Perioadă">{PERIODS.map(([key, title]) => <button key={key} className={period === key ? 'selected' : ''} aria-pressed={period === key} onClick={() => onPeriod(key)}>{title}</button>)}</div>
     </div>
     {points.length > 0 && <div className="history-summary">{summary.map(([title, n, u, key]) => <div key={title} className={'history-stat ' + key}><span>{title}</span><strong>{format(n, u === '%' ? 0 : n !== null && Math.abs(n) >= 100 ? 0 : 1)}<small> {u}</small></strong>{key === 'share' && <small>din consum, calculat</small>}</div>)}</div>}
     {points.length > 0 && <div className="history-toolbar">
-      <div className="history-legend" role="group" aria-label="Serii afisate">{SERIES.map(s => <button key={s.key} aria-pressed={!hidden.includes(s.key)} title={hidden.includes(s.key) ? 'Afiseaza ' + s.name : 'Ascunde ' + s.name} onClick={() => toggle(s.key)}><i className={bars || s.key === 'solar' ? 'key-fill' : 'key-line'} style={{ background: s.color }} />{s.name}</button>)}</div>
-      <div className="history-view" role="group" aria-label="Mod afisare istoric">
+      <div className="history-legend" role="group" aria-label="Serii afișate">{SERIES.map(s => <button key={s.key} aria-pressed={!hidden.includes(s.key)} title={hidden.includes(s.key) ? 'Afișează ' + s.name : 'Ascunde ' + s.name} onClick={() => toggle(s.key)}><i className={bars || s.key === 'solar' ? 'key-fill' : 'key-line'} style={{ background: s.color }} />{s.name}</button>)}</div>
+      <div className="history-view" role="group" aria-label="Mod afișare istoric">
         <button aria-pressed={!table} title="Grafic" aria-label="Grafic" onClick={() => setTable(false)}><ChartColumn size={15} /></button>
         <button aria-pressed={table} title="Tabel" aria-label="Tabel" onClick={() => setTable(true)}><Table2 size={15} /></button>
       </div>

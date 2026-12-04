@@ -64,7 +64,7 @@ const server=createServer(async(req,res)=>{
   if(url.pathname==='/casa/api/history')return json({points:Array.from({length:8},(_,i)=>({time:Date.now()-(8-i)*3600000,solar:Math.max(0,i-3),load:1+i*.2,battery:.5,grid:.1})),unit:'kW',period:'day'});
   if(url.pathname==='/casa/api/users'||url.pathname==='/casa/api/audit')return json([]);
   try{const file=path.resolve(ROOT,'dist',url.pathname==='/casa/'?'index.html':url.pathname.replace(/^\/casa\//,''));
-    const data=await readFile(file);res.writeHead(200,{'Content-Type':file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':file.endsWith('.woff2')?'font/woff2':'text/html'}).end(data);}catch{res.writeHead(404).end();}
+    const data=await readFile(file);res.writeHead(200,{'Content-Type':file.endsWith('.js')?'application/javascript':file.endsWith('.css')?'text/css':file.endsWith('.woff2')?'font/woff2':file.endsWith('.svg')?'image/svg+xml':file.endsWith('.png')?'image/png':file.endsWith('.webmanifest')?'application/manifest+json':'text/html'}).end(data);}catch{res.writeHead(404).end();}
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const base=`http://127.0.0.1:${server.address().port}/casa/`;
@@ -84,7 +84,7 @@ try{
     assert.equal(await page.evaluate(()=>{const c=document.querySelector('canvas.aurora');return c.width<=640&&c.height<=470;}),true,'Aurora renders at a third of the screen');
     // The sentence and the ring come from the synthetic readings: 1,26 kW from the battery at 29 %.
     assert.equal(await page.locator('.home-brief').innerText(),'Casa merge pe baterie: 1,26 kW, la 29%.');
-    await page.getByRole('img',{name:'Independenta energetica azi: 83%'}).waitFor();
+    await page.getByRole('img',{name:'Independență energetică azi: 83%'}).waitFor();
     const flux=page.getByRole('button',{name:'Flux energetic',exact:true});
     if(await flux.getAttribute('aria-expanded')==='false')await flux.click();
     assert.equal(await page.locator('.flow-line.house.energized .flow-spark').count(),1,'Sparks only on a wire that carries power');
@@ -103,9 +103,9 @@ try{
     await palette.getByRole('option',{name:/Living room lights/}).first().waitFor();
     await shot(page,`palette-search-${w}.png`);
     await field.fill('opreste living');
-    await palette.getByRole('option',{name:/Opreste Living room lights/}).waitFor();
+    await palette.getByRole('option',{name:/Oprește Living room lights/}).waitFor();
     await field.fill('porn');
-    assert.equal(await palette.getByRole('option',{name:/^Opreste/}).count(),0);
+    assert.equal(await palette.getByRole('option',{name:/^Oprește/}).count(),0);
     await field.fill('opreste liv');
     await page.keyboard.press('Enter');
     // Lights act directly (owner decision); the switch waits for HA, nothing is optimistic.
@@ -113,10 +113,10 @@ try{
     assert.deepEqual(writes,['/casa/api/command'],'A light command from the palette is sent once, without a dialog');
     await page.keyboard.press('Control+k');
     await palette.getByRole('combobox').fill('opreste priza');
-    await palette.getByRole('option',{name:/Opreste Priza uscator rufe/}).waitFor();
+    await palette.getByRole('option',{name:/Oprește Priza uscator rufe/}).waitFor();
     await page.keyboard.press('Enter');
-    await page.getByRole('dialog').filter({hasText:'Opresti Priza uscator rufe?'}).waitFor();
-    await page.getByRole('button',{name:'Anuleaza',exact:true}).click();
+    await page.getByRole('dialog').filter({hasText:'Oprești Priza uscator rufe?'}).waitFor();
+    await page.getByRole('button',{name:'Anulează',exact:true}).click();
     assert.equal(writes.length,1,'A socket command only opens the confirmation');
     await page.keyboard.press('Control+k');
     await palette.getByRole('combobox').fill('zzzz');
@@ -132,7 +132,7 @@ try{
     await page.waitForFunction(()=>!document.documentElement.dataset.vt);
     await shot(page,`energy-dark-${w}.png`);
     if(OUT)for(const route of ['costuri','politica','dispozitive','automatizari','setari']){await page.goto(base+'#'+route);await page.waitForTimeout(900);await shot(page,`${route}-dark-${w}.png`);}
-    if(OUT){await page.goto(base);await page.locator('.home-device[data-device] .temperature-preset').first().click();await page.getByRole('dialog').waitFor();await page.waitForTimeout(400);await shot(page,`dialog-dark-${w}.png`);await page.getByRole('button',{name:'Anuleaza',exact:true}).click();}
+    if(OUT){await page.goto(base);await page.locator('.home-device[data-device] .temperature-preset').first().click();await page.getByRole('dialog').waitFor();await page.waitForTimeout(400);await shot(page,`dialog-dark-${w}.png`);await page.getByRole('button',{name:'Anulează',exact:true}).click();}
     // Back button after a page change made from the navigation.
     await page.goto(base);await page.locator('.home-command-center').waitFor();
     await page.locator(w<800?'.mobile-nav':'.sidebar nav').getByRole('button',{name:'Energie',exact:true}).click();
@@ -151,14 +151,14 @@ try{
     await page.goto(base);await page.locator('.home-command-center').waitFor();
     const names=async(group)=>page.locator('.home-device-group[aria-label="'+group+'"] .home-device-name h3').allInnerTexts();
     const before=await names('Iluminat');
-    await page.getByRole('button',{name:'Aranjeaza',exact:true}).click();
+    await page.getByRole('button',{name:'Aranjează',exact:true}).click();
     const bar=page.getByRole('region',{name:'Aranjare dispozitive'});await bar.waitFor();
     assert.equal(await page.evaluate(()=>[...document.querySelectorAll('.home-command-center [role=switch]')].every(e=>e.closest('[inert]')&&!e.matches(':focus'))),true,'Device switches are inert while arranging');
     await page.locator('.home-device-group[aria-label="Iluminat"] .home-device').first().click({force:true,position:{x:30,y:60}});
     await page.waitForTimeout(300);
     assert.equal(writes.length,1,'A press on an inert switch sends nothing');
     assert.deepEqual(await names('Iluminat'),before,'Entering arrange mode keeps the order');
-    await page.getByRole('button',{name:'Muta '+before[1]+' mai sus',exact:true}).click();
+    await page.getByRole('button',{name:'Mută '+before[1]+' mai sus',exact:true}).click();
     assert.deepEqual((await names('Iluminat')).slice(0,2),[before[1],before[0]],'Arrow moves one place');
     await page.waitForFunction(()=>true);await page.waitForTimeout(600);
     assert.equal(saves.at(-1).sort,'manual','Moving switches to the manual order');
@@ -178,7 +178,7 @@ try{
     await lights.nth(0).locator('.arrange-handle').focus();await page.keyboard.press('ArrowDown');
     assert.equal((await names('Iluminat'))[1],dragged,'Arrow key moves the card');
     assert.equal(await page.evaluate(()=>document.activeElement?.closest('.sortable')?.querySelector('h3')?.textContent),dragged,'Focus follows the moved card');
-    await page.getByRole('button',{name:'Muta grupul Climatizare mai sus',exact:true}).click();
+    await page.getByRole('button',{name:'Mută grupul Climatizare mai sus',exact:true}).click();
     assert.deepEqual((await page.locator('.home-device-group').evaluateAll(g=>g.map(x=>x.getAttribute('aria-label')))).slice(0,2),['Climatizare','Iluminat']);
     await page.waitForTimeout(600);
     assert.deepEqual(saves.at(-1).groups.slice(0,2),['climate','lights']);
@@ -196,9 +196,9 @@ try{
     assert.equal((await page.locator('.home-device-group').first().getAttribute('aria-label')),'Climatizare','Group order survives a reload');
     // Inventory uses the same order and its own arrange button.
     await page.goto(base+'#dispozitive');await page.locator('.device-grid').waitFor();
-    await page.getByRole('button',{name:'Aranjeaza',exact:true}).click();
+    await page.getByRole('button',{name:'Aranjează',exact:true}).click();
     const first=await page.locator('.device-grid .sortable').first().locator('h3').innerText();
-    await page.getByRole('button',{name:'Muta '+first+' mai jos',exact:true}).click();
+    await page.getByRole('button',{name:'Mută '+first+' mai jos',exact:true}).click();
     assert.equal(await page.locator('.device-grid .sortable').nth(1).locator('h3').innerText(),first);
     await page.getByRole('button',{name:'Gata',exact:true}).click();
     assert.equal(writes.length,1,'Inventory arranging sent no command');
@@ -210,11 +210,11 @@ try{
     await page.waitForFunction(()=>location.hash==='#baterie');
     const panel=page.locator('.battery-page');
     await panel.getByRole('heading',{name:'Easyway UNIV-16kWh (WP)'}).waitFor();
-    await panel.getByRole('status').filter({hasText:'BMS-ul limiteaza incarcarea la 10 A'}).waitFor();
+    await panel.getByRole('status').filter({hasText:'BMS-ul limitează încărcarea la 10 A'}).waitFor();
     const text=(await panel.innerText()).replace(/\s+/g,' ');
     for(const part of ['10 / 30 A','200 / 220 A','57,6 V','99,8','317 Ah','Niciunul','3,1'])assert.ok(text.includes(part),'Battery panel shows '+part);
     assert.equal(await panel.locator('.battery-chart .recharts-line').count(),4,'Four single-series charts');
-    assert.equal(await panel.getByRole('button',{name:/Confirma|Porneste|Opreste/}).count(),0,'No battery controls');
+    assert.equal(await panel.getByRole('button',{name:/Confirmă|Pornește|Oprește/}).count(),0,'No battery controls');
     await panel.getByRole('button',{name:'48 h'}).click();
     await panel.getByRole('heading',{name:'Ultimele 48 de ore'}).waitFor();
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'No horizontal overflow on battery '+w);
@@ -225,7 +225,7 @@ try{
     await ble.locator('.battery-cell').first().waitFor();
     assert.equal(await ble.locator('.battery-cell').count(),16,'16 cell bars');
     const bleText=(await ble.innerText()).replace(/\s+/g,' ');
-    for(const part of ['15 mV','V12.05','incalzire in timpul incarcarii','10 °C','Incalzire oprita peste','157 A'])assert.ok(bleText.includes(part),'Cells section shows '+part);
+    for(const part of ['15 mV','V12.05','incalzire in timpul incarcarii','10 °C','Încălzire oprită peste','157 A'])assert.ok(bleText.includes(part),'Cells section shows '+part);
     assert.ok(await ble.locator('.battery-cell.low').count()>=1 && await ble.locator('.battery-cell.high').count()>=1,'Min/max cells highlighted');
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'No horizontal overflow on cells '+w);
     await shot(page,`battery-cells-${w}.png`,{fullPage:true});
@@ -233,8 +233,8 @@ try{
     // Tesla page: read-only, values from the synthetic readings.
     await page.goto(base+'#tesla');
     const tesla=page.locator('.tesla-page');
-    await tesla.getByRole('img',{name:'Nivel baterie 64%, limita de incarcare 80%'}).waitFor();
-    for(const text of ['Adormita','312 km','18,5','48.214','12,4','Conectata, nu incarca','Acasa','Incuiate','Inchise','Ultimele date: 10 nov., 08:15','Fleet Telemetry','In asteptare','$0,12 / $5,50','oprire automata peste $2'])
+    await tesla.getByRole('img',{name:'Nivel baterie 64%, limită de încărcare 80%'}).waitFor();
+    for(const text of ['Adormită','312 km','18,5','48.214','12,4','Conectată, nu încarcă','Acasă','Încuiate','Închise','Ultimele date: 10 nov., 08:15','Fleet Telemetry','În așteptare','$0,12 / $5,50','oprire automată peste $2'])
       assert.ok((await tesla.innerText()).replace(/\s+/g,' ').includes(text),'Tesla page shows '+text);
     // Car commands (owner decision 2026-11-25) live only in the "Comenzi" card; other cards stay read-only.
     assert.equal(await tesla.locator('.tesla-grid > :not(.tesla-controls)').getByRole('button').count(),0,'No command button until the limit is moved');
@@ -248,33 +248,33 @@ try{
     await shot(page,`tesla-light-${w}.png`,{fullPage:true});
     assert.equal(writes.length,1,'Viewing Tesla sends nothing');
     // Owner charge limit: below the car's 50% floor, confirmed before it is sent.
-    await tesla.getByRole('slider',{name:'Limita de incarcare'}).fill('35');
-    await tesla.getByText('Sub 50%: masina ramane la 50%').waitFor();
-    await tesla.getByRole('button',{name:'Seteaza 35%'}).click();
+    await tesla.getByRole('slider',{name:'Limită de încărcare'}).fill('35');
+    await tesla.getByText('Sub 50%: mașina rămâne la 50%').waitFor();
+    await tesla.getByRole('button',{name:'Setează 35%'}).click();
     assert.equal(writes.length,1,'Nothing sent before confirmation');
-    await tesla.getByRole('group',{name:'Confirmare limita'}).getByRole('button',{name:'Confirma'}).click();
-    await tesla.getByText('Limita 35% a fost salvata').waitFor();
+    await tesla.getByRole('group',{name:'Confirmare limită'}).getByRole('button',{name:'Confirmă'}).click();
+    await tesla.getByText('Limita 35% a fost salvată').waitFor();
     assert.deepEqual(writes.slice(1),['/casa/api/tesla/limit']);
     // Journal tabs.
-    await tesla.getByRole('tab',{name:'Incarcari'}).click();
-    await tesla.getByText('adauga pret').waitFor();
+    await tesla.getByRole('tab',{name:'Încărcări'}).click();
+    await tesla.getByText('adaugă preț').waitFor();
     const charges=(await tesla.innerText()).replace(/\s+/g,' ');
     for(const text of ['48,4 kWh','18,4 kWh','30→62%','15,30 lei','31 %'])assert.ok(charges.includes(text),'Charges show '+text);
     await tesla.getByRole('button',{name:/45,75, 21,22/}).click();
-    await tesla.getByRole('textbox',{name:'Pret pe kWh'}).fill('2,35');
-    await tesla.getByRole('button',{name:'Salveaza'}).click();
+    await tesla.getByRole('textbox',{name:'Preț pe kWh'}).fill('2,35');
+    await tesla.getByRole('button',{name:'Salvează'}).click();
     await tesla.getByText('Salvat').waitFor();
     assert.deepEqual(writes.slice(2),['/casa/api/tesla/charge-price']);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'No horizontal overflow on charges '+w);
     await shot(page,`tesla-charges-${w}.png`,{fullPage:true});
-    await tesla.getByRole('tab',{name:'Deplasari'}).click();
+    await tesla.getByRole('tab',{name:'Deplasări'}).click();
     await tesla.locator('.tesla-map .leaflet-interactive').first().waitFor();
     const drives=(await tesla.innerText()).replace(/\s+/g,' ');
-    for(const text of ['21,3','135 Wh/km','2,38 lei','Acasa →','~','1 cu traseu real'])assert.ok(drives.includes(text),'Drives show '+text);
+    for(const text of ['21,3','135 Wh/km','2,38 lei','Acasă →','~','1 cu traseu real'])assert.ok(drives.includes(text),'Drives show '+text);
     await tesla.locator('.speed-legend').waitFor();
     await tesla.locator('.speed-profile .recharts-area').first().waitFor();
     const drive=(await tesla.innerText()).replace(/\s+/g,' ');
-    for(const text of ['Viteza maxima','78 km/h','contor energie baterie','Fleet Telemetry (traseu real)'])assert.ok(drive.includes(text),'Drive detail shows '+text);
+    for(const text of ['Viteză maximă','78 km/h','contor energie baterie','Fleet Telemetry (traseu real)'])assert.ok(drive.includes(text),'Drive detail shows '+text);
     assert.ok(await tesla.locator('.tesla-map .leaflet-interactive, .tesla-map path').count()>=3,'Speed-coloured segments drawn');
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false,'No horizontal overflow on drives '+w);
     await page.waitForTimeout(300);

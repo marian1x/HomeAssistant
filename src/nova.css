@@ -582,3 +582,65 @@ html[data-vt="theme"]::view-transition-new(root) { z-index: 2; }
   .view-editor-fields { grid-template-columns: 1fr; }
   .view-editor-devices { grid-template-columns: 1fr; }
 }
+
+/* ---------- UI polish: interactive facts, light presets, freshness, skeletons, mobile GPU ---------- */
+.home-facts .fact-chip { display: inline-flex; align-items: center; gap: 6px; padding: 5px 11px; min-height: 30px; border: 1px solid var(--line); border-radius: 999px; background: color-mix(in srgb, var(--surface) 72%, transparent); color: var(--text); font-size: 12.5px; cursor: pointer; }
+.home-facts .fact-chip:hover { border-color: var(--accent); color: var(--accent); }
+.home-facts .fact-chip.active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 16%, var(--surface)); color: var(--accent); font-weight: 500; }
+.active-filter-chip { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; min-height: 32px; border: 1px solid var(--accent); border-radius: 999px; background: color-mix(in srgb, var(--accent) 14%, var(--surface)); color: var(--accent); font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap; }
+.home-brightness-presets { display: flex; gap: 6px; margin-top: 8px; }
+.home-brightness-presets .temperature-preset { flex: 1; justify-content: center; min-height: 30px; padding: 4px 8px; font-size: 12px; }
+.connection .conn-age { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.connection.stale .status-dot { background: var(--energy-solar); box-shadow: 0 0 0 3px color-mix(in srgb, var(--energy-solar) 24%, transparent); }
+.connection.stale .conn-age { color: var(--energy-solar); }
+
+.page-skeleton { display: grid; gap: 16px; padding: 20px 0; }
+.sk-head { display: grid; gap: 8px; }
+.sk-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+.sk-card { display: grid; gap: 10px; padding: 20px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); }
+.sk-bar { display: block; border-radius: 6px; background: color-mix(in srgb, var(--muted) 18%, transparent); animation: sk-pulse 1.6s ease-in-out infinite; }
+.sk-eyebrow { width: 92px; height: 10px; }
+.sk-title { width: 210px; height: 26px; }
+.sk-short { width: 42%; height: 12px; }
+.sk-big { width: 64%; height: 28px; }
+.sk-mid { width: 82%; height: 12px; }
+@keyframes sk-pulse { 0%, 100% { opacity: .45; } 50% { opacity: .85; } }
+@media (prefers-reduced-motion: reduce) { .sk-bar { animation: none; opacity: .55; } }
+
+/* Lighter GPU compositing on touch screens and when user enables static background mode */
+:root[data-calm-bg="1"] .home-device,
+:root[data-calm-bg="1"] .device-card,
+:root[data-calm-bg="1"] .tesla-card,
+:root[data-calm-bg="1"] .metric,
+:root[data-calm-bg="1"] .energy-instrument,
+:root[data-calm-bg="1"] .chart-section,
+:root[data-calm-bg="1"] .inspector,
+:root[data-calm-bg="1"] .rule-list,
+:root[data-calm-bg="1"] .table-wrap,
+:root[data-calm-bg="1"] .settings-grid,
+:root[data-calm-bg="1"] .account-settings {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background: var(--surface-solid);
+}
+@media (pointer: coarse), (max-width: 768px) {
+  .home-device,
+  .device-card,
+  .tesla-card,
+  .metric,
+  .energy-instrument,
+  .chart-section,
+  .inspector,
+  .rule-list,
+  .table-wrap,
+  .settings-grid,
+  .account-settings,
+  .floor-tabs {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: color-mix(in srgb, var(--surface-solid) 94%, transparent);
+  }
+  .mobile-nav {
+    bottom: max(10px, env(safe-area-inset-bottom));
+  }
+}

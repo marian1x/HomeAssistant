@@ -36,15 +36,15 @@ export function energyFlow(data:Snapshot|null, devices:Device[], now=Date.now())
   // Vehicle power away from home is never attributed to the house meter.
   const teslaKw=teslaFresh && quota?.at_home===false ? 0 : teslaFresh && quota?.at_home===true ? power(rawTesla) : null;
   const loads:LoadReading[]=[
-    {id:'tesla',name:'Tesla',kw:teslaKw,knownKw:teslaKw??0,quality:teslaKw===null?'Stare memorata':'Citire Tesla',note:teslaKw===null?'Fara citire recenta; masina nu este trezita':quota?.at_home===false?'In afara casei':'Incarcare la domiciliu',devices:devices.filter(d=>d.kind==='car')},
-    {id:'boiler',name:'Boiler',kw:boilerKw,knownKw:boilerKw??0,quality:'Estimat',note:'Rezistenta de 1,8 kW; numai cand incalzeste',devices:boiler},
-    {id:'ac',name:'Climatizare',kw:acComplete?acKnown:null,knownKw:acKnown,quality:acComplete?(acKnown===0?'Aparate oprite':'Masurat'):'Fara contorizare completa',note:acComplete?'Putere cumulata AC':'Energia zilnica nu indica puterea instantanee',devices:climates},
+    {id:'tesla',name:'Tesla',kw:teslaKw,knownKw:teslaKw??0,quality:teslaKw===null?'Stare memorată':'Citire Tesla',note:teslaKw===null?'Fără citire recentă; mașina nu este trezită':quota?.at_home===false?'În afara casei':'Încărcare la domiciliu',devices:devices.filter(d=>d.kind==='car')},
+    {id:'boiler',name:'Boiler',kw:boilerKw,knownKw:boilerKw??0,quality:'Estimat',note:'Rezistență de 1,8 kW; numai când încălzește',devices:boiler},
+    {id:'ac',name:'Climatizare',kw:acComplete?acKnown:null,knownKw:acKnown,quality:acComplete?(acKnown===0?'Aparate oprite':'Măsurat'):'Fără contorizare completă',note:acComplete?'Putere cumulată AC':'Energia zilnică nu indică puterea instantanee',devices:climates},
   ];
   const known=loads.reduce((sum,r)=>sum+r.knownKw,0);
   const conflict=live&&house!==null&&known>house+.1;
   const unassigned=house===null||conflict?null:Math.max(0,house-known);
   const unknown=loads.filter(r=>r.kw===null).map(r=>r.name);
-  loads.push({id:'other',name:'Consum neatribuit',kw:unassigned,knownKw:unassigned??0,quality:'Rezidual',note:unknown.length?'Include si consumul necontorizat: '+unknown.join(', '):'Iluminat, prize si restul consumatorilor',devices:[]});
+  loads.push({id:'other',name:'Consum neatribuit',kw:unassigned,knownKw:unassigned??0,quality:'Rezidual',note:unknown.length?'Include și consumul necontorizat: '+unknown.join(', '):'Iluminat, prize și restul consumatorilor',devices:[]});
   const balance=pv!==null&&house!==null&&gridImport!==null&&gridExport!==null&&charge!==null&&discharge!==null ? pv+gridImport+discharge-house-gridExport-charge : null;
   return {live,pv,house,gridImport,gridExport,charge,discharge,solarHouse,loads,conflict,balance,
     soc:data?.connected?number(source('soc')):null,

@@ -1,0 +1,17 @@
+{
+  "name": "Casa Salavat",
+  "short_name": "Casa",
+  "description": "Controlul casei și al energiei — Casa Salavat",
+  "start_url": "/casa/",
+  "scope": "/casa/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0e1517",
+  "theme_color": "#176953",
+  "lang": "ro",
+  "icons": [
+    { "src": "/casa/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/casa/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" },
+    { "src": "/casa/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}

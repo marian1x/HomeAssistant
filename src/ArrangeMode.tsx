@@ -84,13 +84,13 @@ export function Sortable({ sorter, scope, ids, id, name, uses, children }: { sor
     <div className={'sortable' + (dragging ? ' dragging' : '')} data-sort-scope={scope} data-sort-key={id}>
       <div className="sortable-card" inert>{children}</div>
       <div className="arrange-overlay">
-        <button type="button" className="arrange-handle" aria-label={`Muta ${name}, pozitia ${index + 1} din ${ids.length}`} title="Trage sau foloseste sagetile"
+        <button type="button" className="arrange-handle" aria-label={`Mută ${name}, poziția ${index + 1} din ${ids.length}`} title="Trage sau folosește săgețile"
           onPointerDown={sorter.start(scope, ids, id)} onKeyDown={key}><GripVertical size={18} /></button>
         <span className="arrange-place">{index + 1}</span>
-        {uses !== null && <span className="arrange-uses" title="Comenzi trimise de tine in ultimele 30 de zile">{uses}×</span>}
+        {uses !== null && <span className="arrange-uses" title="Comenzi trimise de tine în ultimele 30 de zile">{uses}×</span>}
         <span className="arrange-steps">
-          <button type="button" aria-label={`Muta ${name} mai sus`} disabled={index === 0} onClick={() => sorter.step(ids, id, -1)}><ArrowUp size={16} /></button>
-          <button type="button" aria-label={`Muta ${name} mai jos`} disabled={index === ids.length - 1} onClick={() => sorter.step(ids, id, 1)}><ArrowDown size={16} /></button>
+          <button type="button" aria-label={`Mută ${name} mai sus`} disabled={index === 0} onClick={() => sorter.step(ids, id, -1)}><ArrowUp size={16} /></button>
+          <button type="button" aria-label={`Mută ${name} mai jos`} disabled={index === ids.length - 1} onClick={() => sorter.step(ids, id, 1)}><ArrowDown size={16} /></button>
         </span>
       </div>
     </div>
@@ -100,10 +100,10 @@ export function Sortable({ sorter, scope, ids, id, name, uses, children }: { sor
 export function ArrangeBar({ sort, days, onSort, onDone }: { sort: Sort; days: number; onSort: (sort: Sort) => void; onDone: () => void }) {
   return (
     <div className="arrange-bar" role="region" aria-label="Aranjare dispozitive">
-      <span className="arrange-hint">Trage de maner sau foloseste sagetile. Ordinea se salveaza pentru contul tau, pe toate dispozitivele.</span>
+      <span className="arrange-hint">Trage de mâner sau folosește săgețile. Ordinea se salvează pentru contul tău, pe toate dispozitivele.</span>
       <div className="arrange-sorts" role="radiogroup" aria-label="Ordine">
         {([['manual', 'Ordinea mea', ListOrdered], ['usage', 'Cele mai folosite', History], ['default', 'Implicit', Undo2]] as const).map(([value, label, Icon]) => (
-          <button key={value} type="button" role="radio" aria-checked={sort === value} title={value === 'usage' ? `Dupa comenzile tale din ultimele ${days} de zile` : undefined} onClick={() => onSort(value)}><Icon size={15} />{label}</button>
+          <button key={value} type="button" role="radio" aria-checked={sort === value} title={value === 'usage' ? `După comenzile tale din ultimele ${days} de zile` : undefined} onClick={() => onSort(value)}><Icon size={15} />{label}</button>
         ))}
       </div>
       <button type="button" className="button primary" onClick={onDone}><Check size={16} />Gata</button>

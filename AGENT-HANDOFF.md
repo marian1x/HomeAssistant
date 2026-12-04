@@ -617,3 +617,20 @@ vechi despre Hue lipsa, TCL neconfigurat sau Tesla neautentificat sunt depasite.
     planificat al Pi5 (nu s-a facut reboot automat).
   - Copia Windows activa este `C:\Users\maria\Desktop\Projects\HomeAssistant` (`C:\Users\maria\home-control-web`
     este o copie mai veche din noiembrie; nu edita in ea).
+- **Optimizări interfață web, PWA și diacritice (2026-12-05, commit ulterior):**
+  - Eliminat `src/Scene.tsx` și dependențele nefolosite `three` / `@react-three/fiber` / `@types/three`;
+    curățat CSS-ul mort al vechii stații din `src/spatial.css`; fonturi Geist limitate la
+    subseturile `latin` + `latin-ext` (`src/fonts.css`, de la 10 la 4 fișiere `.woff2`).
+  - Code-splitting (`React.lazy` + `Suspense` cu `<PageSkeleton />`) pe paginile secundare
+    și `manualChunks` în `vite.config.ts` (`charts`, `maps`, `react-vendor`): entry JS redus
+    de la ~`1,06 MB` la ~`127 KB` (`40 KB` gzip), CSS inițial redus de la `153 KB` la `115 KB`.
+  - Extragere dialoguri în `src/Dialogs.tsx` + utilitare comune în `src/ui.tsx` (`norm()`,
+    `<PageSkeleton />`, `<Freshness />`); memoizare `allDevices`/`HomeDashboard`/`DeviceCommand`.
+  - UX & PWA: `public/manifest.webmanifest` + iconițe (`icon.svg`, `icon-192.png`, `icon-512.png`,
+    `apple-touch-icon.png`) servite și din `server/app.py`, `viewport-fit=cover` și `theme-color`
+    adaptiv; dock mobil actualizat cu **Tesla** (`Acasă`, `Energie`, `Tesla`, `Politica`,
+    `Dispozitive`); chip-uri interactive în header-ul Acasă pentru filtrare rapidă „Doar pornite”;
+    preseturi luminozitate (`25% / 60% / 100%`); prospețime date în topbar (`HA Live · acum`);
+    auto-refresh la revenirea în tab (`casa:resume` după > 2 min); mod „Fundal static (economie
+    baterie)” (`data-calm-bg="1"`) și dezactivare `backdrop-filter` greu pe ecrane tactile;
+    diacritice românești consistente în toată interfața web.

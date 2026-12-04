@@ -68,33 +68,33 @@ export const name = (s?: State) =>
   s?.attributes.friendly_name || s?.entity_id || "Dispozitiv";
 export const label = (s?: State) =>
   !s
-    ? "Fara date"
+    ? "Fără date"
     : {
         on: "Pornit",
         off: "Oprit",
         unavailable: "Indisponibil",
-        unknown: "Fara date",
-        heat: "Incalzire",
-        cool: "Racire",
-        idle: "In asteptare",
-        charging: "Incarcare",
-        discharging: "Descarcare",
+        unknown: "Fără date",
+        heat: "Încălzire",
+        cool: "Răcire",
+        idle: "În așteptare",
+        charging: "Încărcare",
+        discharging: "Descărcare",
         Normal: "Normal",
       }[s.state] ||
       (number(s) !== null ? `${format(number(s))} ${unit(s)}` : s.state);
 export const helpers: Record<string, string> = {
-  "input_number.deye_battery_min_soc": "Rezerva minima",
-  "input_number.deye_battery_max_discharge_kw": "Descarcare maxima",
-  "input_number.deye_battery_priority_soc": "Baterie pregatita la",
+  "input_number.deye_battery_min_soc": "Rezervă minimă",
+  "input_number.deye_battery_max_discharge_kw": "Descărcare maximă",
+  "input_number.deye_battery_priority_soc": "Baterie pregătită la",
   "input_number.deye_forecast_confidence_percent":
-    "Procent utilizat din prognoza",
-  "input_number.deye_forecast_max_reserve_soc": "Rezerva adaptiva maxima",
-  "input_number.deye_forecast_fallback_soc": "Rezerva fara prognoza",
-  "input_number.deye_baseload_kw": "Consum de baza estimat",
+    "Procent utilizat din prognoză",
+  "input_number.deye_forecast_max_reserve_soc": "Rezervă adaptivă maximă",
+  "input_number.deye_forecast_fallback_soc": "Rezervă fără prognoză",
+  "input_number.deye_baseload_kw": "Consum de bază estimat",
   "input_number.tesla_solar_max_amps": "Curent maxim Tesla",
-  "input_number.ariston_normal_temperature": "Temperatura de baza boiler",
-  "input_number.hvac_summer_target_c": "Temperatura vara",
-  "input_number.hvac_winter_target_c": "Temperatura iarna",
+  "input_number.ariston_normal_temperature": "Temperatură de bază boiler",
+  "input_number.hvac_summer_target_c": "Temperatură vară",
+  "input_number.hvac_winter_target_c": "Temperatură iarnă",
 };
 export type Device = {
   id: string;
@@ -152,9 +152,9 @@ export function controlCategory(d: Device): string {
 export const deviceReading = (d: Device) => {
   if (d.pending) return d.external ? "Control separat" : "De integrat";
   if (!valid(d.primary)) return label(d.primary);
-  if (["door", "window"].includes(d.kind) && ["on", "off"].includes(d.primary.state)) return d.primary.state === "on" ? "Deschis" : "Inchis";
-  if (d.kind === "smoke" && ["on", "off"].includes(d.primary.state)) return d.primary.state === "on" ? "Fum detectat" : "Fara fum detectat";
-  const words: Record<string, string> = {disarmed: "Dezarmata", armed_away: "Armata - plecat", armed_home: "Armata - acasa", triggered: "Alarma declansata", arming: "Se armeaza", cleaning: "In curatare", docked: "La statie", returning: "Revine la statie", printing: "Imprimare", error: "Eroare"};
+  if (["door", "window"].includes(d.kind) && ["on", "off"].includes(d.primary.state)) return d.primary.state === "on" ? "Deschis" : "Închis";
+  if (d.kind === "smoke" && ["on", "off"].includes(d.primary.state)) return d.primary.state === "on" ? "Fum detectat" : "Fără fum detectat";
+  const words: Record<string, string> = {disarmed: "Dezarmată", armed_away: "Armată - plecat", armed_home: "Armată - acasă", triggered: "Alarmă declanșată", arming: "Se armează", cleaning: "În curățare", docked: "La stație", returning: "Revine la stație", printing: "Imprimare", error: "Eroare"};
   return words[d.primary.state] || label(d.primary);
 };
 export function devices(data: Snapshot | null): Device[] {

@@ -1149,9 +1149,23 @@ if (ROOT / 'dist/assets').exists():
     app.mount(BASE + '/assets', StaticFiles(directory=ROOT / 'dist/assets'), name='assets')
 
 
+PWA_FILES = {
+    'manifest.webmanifest': 'application/manifest+json',
+    'icon.svg': 'image/svg+xml',
+    'icon-192.png': 'image/png',
+    'icon-512.png': 'image/png',
+    'apple-touch-icon.png': 'image/png',
+}
+
+
 @app.get(BASE + '/')
 @app.get(BASE + '/{path:path}')
 async def index(path: str = ''):
     if path.startswith(('api/', 'auth/', 'assets/')):
+        raise Rejected('Resursa inexistenta.', 404)
+    if path in PWA_FILES:
+        target = ROOT / 'dist' / path
+        if target.is_file():
+            return FileResponse(target, media_type=PWA_FILES[path], headers={'Cache-Control': 'public, max-age=86400'})
         raise Rejected('Resursa inexistenta.', 404)
     return FileResponse(ROOT / 'dist/index.html')

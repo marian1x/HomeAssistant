@@ -40,13 +40,15 @@ void main(){
   gl_FragColor=vec4(col,1.);
 }`;
 
-export default function Aurora({ mix, dark }: { mix: AuroraMix; dark: boolean }) {
+export default function Aurora({ mix, dark, calmBg = false }: { mix: AuroraMix; dark: boolean; calmBg?: boolean }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const target = useRef({ mix, dark });
+  const target = useRef({ mix, dark, calmBg });
   const redraw = useRef<() => void>(() => {});
   const snap = useRef<() => void>(() => {});
-  target.current = { mix, dark };
+  const restart = useRef<() => void>(() => {});
+  target.current = { mix, dark, calmBg };
   useEffect(() => { redraw.current(); }, [mix.solar, mix.grid, mix.battery, mix.load, mix.energy, dark]);
+  useEffect(() => { restart.current(); }, [calmBg]);
   // A theme change is drawn at once so the circular reveal captures the new sky.
   useLayoutEffect(() => { snap.current(); }, [dark]);
   useEffect(() => {
@@ -101,12 +103,13 @@ export default function Aurora({ mix, dark }: { mix: AuroraMix; dark: boolean })
       cancelAnimationFrame(frame);
       if (lost) return;
       size();
-      if (still.matches || document.hidden) { settle(1); draw(); return; }
+      if (still.matches || target.current.calmBg || document.hidden) { settle(1); draw(); return; }
       last = performance.now();
       frame = requestAnimationFrame(tick);
     };
-    redraw.current = () => { if (still.matches && !lost) { settle(1); draw(); } };
+    redraw.current = () => { if ((still.matches || target.current.calmBg) && !lost) { settle(1); draw(); } };
     snap.current = () => { now.dark = target.current.dark ? 1 : 0; if (!lost) draw(); };
+    restart.current = run;
     const onLost = (event: Event) => { event.preventDefault(); lost = true; cancelAnimationFrame(frame); node.classList.remove('ready'); };
     window.addEventListener('resize', run);
     document.addEventListener('visibilitychange', run);
@@ -117,6 +120,7 @@ export default function Aurora({ mix, dark }: { mix: AuroraMix; dark: boolean })
       cancelAnimationFrame(frame);
       redraw.current = () => {};
       snap.current = () => {};
+      restart.current = () => {};
       window.removeEventListener('resize', run);
       document.removeEventListener('visibilitychange', run);
       still.removeEventListener('change', run);

@@ -58,10 +58,10 @@ export default function CommandPalette({ items, onClose }: { items: PaletteItem[
       <div className="palette" role="dialog" aria-modal="true" aria-label="Comenzi rapide">
         <div className="palette-field">
           <Search size={18} />
-          <input autoFocus type="text" role="combobox" aria-label="Cauta pagini, dispozitive si actiuni" aria-expanded="true" aria-controls="palette-list"
+          <input autoFocus type="text" role="combobox" aria-label="Caută pagini, dispozitive și acțiuni" aria-expanded="true" aria-controls="palette-list"
             aria-activedescendant={grouped[active] ? 'palette-' + grouped[active].id : undefined} autoComplete="off" spellCheck={false}
-            placeholder="Cauta o pagina, un dispozitiv sau o actiune" value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={keys} />
-          <button className="palette-close" onClick={onClose} aria-label="Inchide comenzile rapide"><kbd>Esc</kbd></button>
+            placeholder="Caută o pagină, un dispozitiv sau o acțiune" value={query} onChange={(event) => setQuery(event.target.value)} onKeyDown={keys} />
+          <button className="palette-close" onClick={onClose} aria-label="Închide comenzile rapide"><kbd>Esc</kbd></button>
         </div>
         <ul id="palette-list" role="listbox" aria-label="Rezultate" ref={list}>
           {grouped.map((item, index) => (
@@ -78,7 +78,7 @@ export default function CommandPalette({ items, onClose }: { items: PaletteItem[
           ))}
           {!grouped.length && <li className="palette-empty" role="presentation">Niciun rezultat pentru „{query.trim()}”.</li>}
         </ul>
-        <footer className="palette-foot"><span><kbd>↑</kbd><kbd>↓</kbd> navigheaza</span><span><kbd>Enter</kbd> alege</span><span>Luminile se comuta direct; restul cer confirmare</span></footer>
+        <footer className="palette-foot"><span><kbd>↑</kbd><kbd>↓</kbd> navighează</span><span><kbd>Enter</kbd> alege</span><span>Luminile se comută direct; restul cer confirmare</span></footer>
       </div>
     </div>
   );

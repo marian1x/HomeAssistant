@@ -19,18 +19,18 @@ export function autarky(flow: Pick<Flow, 'loadToday' | 'importToday'>): number |
 
 export function brief(flow: Flow): Brief {
   const today = autarky(flow);
-  if (!flow.live || flow.house === null) return { tone: 'idle', headline: 'Astept o citire recenta de la invertor.', autarky: today };
+  if (!flow.live || flow.house === null) return { tone: 'idle', headline: 'Aștept o citire recentă de la invertor.', autarky: today };
   const pv = flow.pv ?? 0, house = flow.house, grid = flow.gridImport ?? 0, out = flow.gridExport ?? 0, charge = flow.charge ?? 0, discharge = flow.discharge ?? 0;
   const soc = flow.soc === null ? '' : ', la ' + format(flow.soc, 0) + '%';
   if (pv > ON) {
-    if (out > ON) return { tone: 'solar', autarky: today, headline: `Soarele alimenteaza casa${charge > ON ? ', incarca bateria' : ''} si injecteaza ${kw(out)} in retea.` };
-    if (charge > ON && grid <= ON) return { tone: 'solar', autarky: today, headline: `Soarele alimenteaza casa si incarca bateria cu ${kw(charge)}.` };
+    if (out > ON) return { tone: 'solar', autarky: today, headline: `Soarele alimentează casa${charge > ON ? ', încarcă bateria' : ''} și injectează ${kw(out)} în rețea.` };
+    if (charge > ON && grid <= ON) return { tone: 'solar', autarky: today, headline: `Soarele alimentează casa și încarcă bateria cu ${kw(charge)}.` };
     const share = flow.solarHouse === null || house <= 0 ? null : Math.round(Math.min(1, flow.solarHouse / house) * 100);
-    if (share !== null && share >= 98 && grid <= ON && discharge <= ON) return { tone: 'solar', autarky: today, headline: 'Casa merge integral pe energie solara.' };
-    const rest = discharge > ON && discharge >= grid ? `; bateria completeaza cu ${kw(discharge)}` : grid > ON ? `; reteaua completeaza cu ${kw(grid)}` : '';
-    return { tone: 'solar', autarky: today, headline: (share === null ? `Panourile produc ${kw(pv)}` : `Soarele acopera ${share}% din consum`) + rest + '.' };
+    if (share !== null && share >= 98 && grid <= ON && discharge <= ON) return { tone: 'solar', autarky: today, headline: 'Casa merge integral pe energie solară.' };
+    const rest = discharge > ON && discharge >= grid ? `; bateria completează cu ${kw(discharge)}` : grid > ON ? `; rețeaua completează cu ${kw(grid)}` : '';
+    return { tone: 'solar', autarky: today, headline: (share === null ? `Panourile produc ${kw(pv)}` : `Soarele acoperă ${share}% din consum`) + rest + '.' };
   }
   if (discharge > ON && discharge >= grid) return { tone: 'battery', autarky: today, headline: `Casa merge pe baterie: ${kw(discharge)}${soc}.` };
-  if (grid > ON) return { tone: 'grid', autarky: today, headline: `Casa consuma ${kw(grid)} din retea${charge > ON ? `; bateria se incarca cu ${kw(charge)}` : ''}.` };
+  if (grid > ON) return { tone: 'grid', autarky: today, headline: `Casa consumă ${kw(grid)} din rețea${charge > ON ? `; bateria se încarcă cu ${kw(charge)}` : ''}.` };
   return { tone: 'calm', autarky: today, headline: `Consum redus: ${kw(house)}.` };
 }
