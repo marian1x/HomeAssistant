@@ -1,10 +1,88 @@
-# Casa Salavat Android - predare pentru Claude din Android Studio
+# Casa Salavat Android - predare pentru agentul din Android Studio
 
-> **Actualizare 2026-11-25 (decizia proprietarului):** s-a ales aplicatia **nativa Compose**
-> (varianta "respinsa fara decizia proprietarului" de mai jos) si livrarea prin
-> **Firebase App Distribution**. Proiectul este in `android/` din acest repository, pe `main`;
-> CI-ul ruleaza doar la modificari in `android/**`. Serverul NU a fost modificat: clientul nativ
-> trimite `Origin` + `X-CSRF-Token` ca browserul. Detalii curente: `android/README.md`.
+> **Actualizare 2026-12-05 (stare curentă — citește această secțiune prima!):**
+> Aplicația Android este **nativă Jetpack Compose** în `android/` din repo-ul activ
+> `C:\Users\maria\Desktop\Projects\HomeAssistant` (`main`, commit bază `084ea67`), livrată prin
+> **GitHub Releases** (`.github/workflows/android.yml`, fără Firebase). Detalii arhitectură:
+> `android/README.md`. Secțiunile istorice de WebView de mai jos au fost înlocuite prin decizia
+> proprietarului din 2026-11-25, dar **toate limitele de securitate și control fizic rămân obligatorii**.
+
+## Handover de paritate cu Web / Server / HA (2026-12-05)
+
+Serverul Pi5 (`server/`), integrarea HA Pi4 (`ha/custom_components/home_energy_policy/`) și
+aplicația web (`src/`) au fost actualizate la 2026-12-05. **Toate endpoint-urile REST existente
+au rămas compatibile** (inclusiv `/casa/api/tesla/drive/{drive_id}`, `/casa/api/layout`,
+`/casa/api/v1/energy-policy`, `/casa/api/v1/energy-profiles`, `/casa/api/battery/bms`).
+Pentru consistență deplină între Web și Android, implementează în `android/` următoarele:
+
+1. **Confirmare reală de la aparat (prioritate #1 — cerere explicită proprietar 2026-12-05):**
+   - Păstrează regula strictă: **fără stare optimistă** (comutatorul/temperatura/ventilatorul nu se
+     schimbă vizual până nu confirmă HA prin SSE).
+   - În `ui/Commands.kt` + `ui/devices/DeviceUi.kt` + `ui/home/HomeScreen.kt`: după ce
+     `repo.command(entity, action, value)` reușește, înregistrează așteptarea confirmării reale
+     (`entity_id`, rezumat ex. `ventilator high` / `25 °C`, matcher pe `EntityState` — exact ca
+     `makePending()` în `src/ui.tsx`):
+     - Afișează pe cardul dispozitivului și în `DeviceSheet` o etichetă discretă:
+       `„Aștept confirmarea aparatului (ventilator high)…”`.
+     - Asigură-te că `DeviceSheet` citește mereu starea live din `snapshot.states[entityId]`
+       (se actualizează în fața utilizatorului când vine confirmarea din cloud, ex. ~30 s la Whirlpool).
+     - Când SSE confirmă starea așteptată → elimină eticheta și arată Snackbar:
+       `„Confirmat de aparat: <Nume> → <valoare>.”`.
+     - Dacă trec **45 s** fără confirmare → elimină eticheta și arată Snackbar onest:
+       `„<Nume>: comanda (<valoare>) a fost trimisă la HA, dar aparatul nu a confirmat încă noua stare.”`.
+
+2. **Câmpuri noi din server / HA de afișat în Android:**
+   - **Baterie BLE (`GET /casa/api/battery/bms` → `ui/energy/Details.kt`):**
+     - `latest.pack.ambient_temp` (°C) — afișează lângă `mos_temp`.
+     - `heater_warning` (`String?`, nivel top-level în JSON) — afișează ca banner de avertizare
+       dacă este nenul (detectează încălzitor blocat sub 1 °C).
+     - În HA au fost adăugați și 3 senzori nativi read-only (`sensor.home_energy_battery_min_cell_temperature`,
+       `sensor.home_energy_battery_cell_spread`, `sensor.home_energy_battery_mos_temperature`).
+   - **Încălzire la frig (`cold_charge` în atributele `sensor.home_energy_policy_status` → `ui/policy/PolicyUi.kt`):**
+     - Afișează cardul de stare `cold_charge` când `enabled == true`: temperatura curentă, sursa
+       `temp_source` (`"ble_min"` → `„Celulă min BLE"`, `"deye"` → `„Baterie (Deye)"`), pragurile,
+       `grid_charge_switch` și `pending_off` (dacă așteaptă reîncercare oprire).
+     - Parametrul nou boolean `cold_charge_use_ble_min` (grup `battery`) vine deja în schema
+       politicii și se randează automat în `PolicyEditor`.
+   - **Telemetrie Tesla (`telemetry` în atributele `sensor.home_energy_policy_status`):**
+     - Este acum păstrată în snapshot-ul și delta-urile SSE (`server/policy.py` `ATTRS`), deci
+       `TeslaScreen` poate folosi starea live fără reîncărcări.
+   - `snapshot.build` este un hash opțional folosit doar de web; Android îl poate ignora.
+
+3. **Paritate UX cu aplicația web:**
+   - **Bandă globală de alertă** în `ui/AppRoot.kt` când killswitch-ul (`KILLSWITCH`) este `on`
+     sau `sensor.home_energy_policy_status` raportează `last_error` / `„Eroare, control suspendat”`
+     (cu buton rapid spre `Sub.Policy`).
+   - **Prospețimea datelor în topbar**: lângă `HA Live`, afișează discret vârsta ultimei actualizări
+     din `snapshot.lastUpdate` (`acum`, `12s`, `2m`) și ton galben dacă depășește 120 s.
+   - **Chip-uri interactive pe Acasă (`ui/home/HomeScreen.kt`)**: atingerea rezumatului
+     `„X lumini aprinse”` / `„X climatizări active”` filtrează rapid pe dispozitivele pornite acum.
+   - **Preseturi rapide de luminozitate (`25% · 60% · 100%`)** pe luminile dimabile din `DeviceUi.kt`.
+   - **Căutare tolerantă la diacritice** (`Normalizer.normalize(s, Form.NFD)` fără semne combinatorii)
+     în `ui/Search.kt` și `ui/devices/DevicesScreen.kt`.
+   - **Opțiune „Fundal static (economie baterie)”** în `ui/settings/SettingsScreen.kt` (salvată în
+     `Prefs`), care oprește animația din `AuroraBackground`.
+   - **Vederi custom (`/casa/api/layout`)**: acum sunt editabile din ambele părți (Web și Android)
+     cu același set de 16 iconițe (`VIEW_ICONS` verificat de CI).
+
+4. **Contract CI & reguli critice de lucru:**
+   - **Contract automat în CI (`.github/workflows/checks.yml` → `tests/model-contract.mjs`):**
+     verifică automat alinierea dintre `server/policy.py`, `src/model.ts`, `src/HomeDashboard.tsx`
+     și `android/.../data/Model.kt` (17 bindings, 6 categorii, 16 iconițe de vederi). Rulează
+     `node tests/model-contract.mjs` dacă atingi `Model.kt`.
+   - **Build & teste Android (fără HA live):**
+     - Director activ: `C:\Users\maria\Desktop\Projects\HomeAssistant\android` (NU copia veche `C:\Users\maria\home-control-web`).
+     - Verifică `git diff android/gradle.properties` înainte de commit (era modificat local înainte de 2026-12-05).
+     - Teste: `.\gradlew.bat testDebugUnitTest assembleDebug` + emulator pe `mock` (`node android/tools/mock-server.mjs tests/fixtures`).
+   - **Release APK:** orice push pe `main` care atinge `android/**` declanșează `.github/workflows/android.yml`
+     și publică automat un GitHub Release semnat. NU regenera keystore-ul, NU modifica `server/`,
+     `src/`, `ha/` sau nginx din sesiunea Android, și NU trimite comenzi fizice reale în teste.
+
+---
+
+> **Actualizare 2026-11-25 (istoric):** s-a ales aplicatia **nativa Compose**
+> (varianta "respinsa fara decizia proprietarului" de mai jos). Proiectul este in `android/` din acest repository, pe `main`;
+> CI-ul ruleaza doar la modificari in `android/**`. Detalii curente: `android/README.md`.
 > Restul documentului ramane valabil pentru limite (HA, Tesla, comenzi fizice, nginx).
 
 Verificat pe sisteme la 2026-11-10. Document intern, fara parole, tokenuri sau chei.
