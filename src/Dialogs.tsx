@@ -26,6 +26,7 @@ import {
   name,
   number,
 } from './model';
+import type { PendingConfirm } from './ui';
 
 const LocalLogin = lazy(() => import('./LocalLogin'));
 
@@ -58,6 +59,8 @@ type Props = {
   confirm: () => Promise<void>;
   post: (path: string, body: any) => Promise<any>;
   setNotice: (text: string) => void;
+  awaiting: Record<string, PendingConfirm>;
+  track: (entity_id: string, action: string, value?: any) => void;
 };
 
 export default function Dialogs({
@@ -71,6 +74,8 @@ export default function Dialogs({
   confirm,
   post,
   setNotice,
+  awaiting,
+  track,
 }: Props) {
   if (!dialog) return null;
   const d = dialog;
@@ -81,6 +86,9 @@ export default function Dialogs({
       </Suspense>
     );
   }
+  // Always read the live entity state from SSE so cloud/polling echoes update inside the open dialog.
+  const entity = (d.entity?.entity_id && data?.states[d.entity.entity_id]) || d.entity;
+  const waiting = entity?.entity_id ? awaiting[entity.entity_id] : undefined;
   const set = (patch: any) => setDialog({ ...d, ...patch });
   const setForm = (patch: any) => set({ form: { ...d.form, ...patch } });
   return (
@@ -154,26 +162,27 @@ export default function Dialogs({
                   onChange={(event) => set({ value: Number(event.target.value) })}
                 />
               </label>
-              {(Number(d.entity.attributes.supported_features || 0) & 8) !== 0 && (
+              {(Number(entity.attributes.supported_features || 0) & 8) !== 0 && (
                 <button
                   className="button media-mute"
                   onClick={() =>
                     ask(
-                      d.entity.entity_id,
+                      entity.entity_id,
                       'set_mute',
-                      d.entity.attributes.is_volume_muted ? 'off' : 'on',
-                      `${d.entity.attributes.is_volume_muted ? 'Reactivezi' : 'Oprești'} sunetul pe ${name(d.entity)}?`,
+                      entity.attributes.is_volume_muted ? 'off' : 'on',
+                      `${entity.attributes.is_volume_muted ? 'Reactivezi' : 'Oprești'} sunetul pe ${name(entity)}?`,
                     )
                   }
                 >
-                  {d.entity.attributes.is_volume_muted ? <Volume2 size={17} /> : <VolumeX size={17} />}{' '}
-                  {d.entity.attributes.is_volume_muted ? 'Reactivează sunetul' : 'Fără sunet'}
+                  {entity.attributes.is_volume_muted ? <Volume2 size={17} /> : <VolumeX size={17} />}{' '}
+                  {entity.attributes.is_volume_muted ? 'Reactivează sunetul' : 'Fără sunet'}
                 </button>
               )}
+              {waiting && <p className="pending-confirm" role="status">Aștept confirmarea aparatului ({waiting.summary})…</p>}
             </>
           ) : d.kind === 'parameter' || d.kind === 'temperature' ? (
             (() => {
-              const attrs = d.entity.attributes;
+              const attrs = entity.attributes;
               const step = Number(attrs.step || attrs.target_temp_step || 0.5) || 0.5;
               const limit = (v: any) =>
                 v === undefined || v === null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v);
@@ -188,7 +197,7 @@ export default function Dialogs({
                 if (max !== null) next = Math.min(max, next);
                 set({ value: String(Number(next.toFixed(3))) });
               };
-              const mode = hvacModes[d.entity.state]?.[0];
+              const mode = hvacModes[entity.state]?.[0];
               return (
                 <>
                   {d.kind === 'temperature' && (
@@ -201,12 +210,13 @@ export default function Dialogs({
                       )}
                       <span>
                         <Activity size={15} />
-                        {mode || label(d.entity)}
+                        {mode || label(entity)}
                       </span>
                     </p>
                   )}
+                  {waiting && <p className="pending-confirm" role="status">Aștept confirmarea aparatului ({waiting.summary})…</p>}
                   <label className="field">
-                    {d.kind === 'temperature' ? 'Temperatura dorită' : helpers[d.entity.entity_id] || name(d.entity)}
+                    {d.kind === 'temperature' ? 'Temperatura dorită' : helpers[entity.entity_id] || name(entity)}
                     <div className="stepper">
                       <button
                         type="button"
@@ -251,7 +261,7 @@ export default function Dialogs({
                     )}
                   </label>
                   {d.kind === 'temperature' &&
-                    d.entity.entity_id.startsWith('climate.') &&
+                    entity.entity_id.startsWith('climate.') &&
                     (attrs.hvac_modes || []).length > 0 && (
                       <div className="mode-options" role="group" aria-label="Mod de funcționare">
                         {(attrs.hvac_modes || []).map((m: string) => {
@@ -259,14 +269,14 @@ export default function Dialogs({
                           return (
                             <button
                               key={m}
-                              className={'mode-chip ' + m + (d.entity.state === m ? ' selected' : '')}
-                              aria-pressed={d.entity.state === m}
+                              className={'mode-chip ' + m + (entity.state === m ? ' selected' : '')}
+                              aria-pressed={entity.state === m}
                               onClick={() =>
                                 ask(
-                                  d.entity.entity_id,
+                                  entity.entity_id,
                                   'set_hvac_mode',
                                   m,
-                                  `Setezi ${name(d.entity)} pe ${title.toLowerCase()}?`,
+                                  `Setezi ${name(entity)} pe ${title.toLowerCase()}?`,
                                 )
                               }
                             >
@@ -278,28 +288,28 @@ export default function Dialogs({
                       </div>
                     )}
                   {d.kind === 'temperature' &&
-                    d.entity.entity_id.startsWith('climate.') &&
-                    d.entity.attributes.fan_modes?.length > 0 && (
+                    entity.entity_id.startsWith('climate.') &&
+                    entity.attributes.fan_modes?.length > 0 && (
                       <label className="field">
                         Ventilator
                         <select
                           aria-label="Treaptă ventilator"
-                          value={d.entity.attributes.fan_mode || ''}
+                          value={entity.attributes.fan_mode || ''}
                           onChange={(event) =>
                             ask(
-                              d.entity.entity_id,
+                              entity.entity_id,
                               'set_fan_mode',
                               event.target.value,
-                              `Setezi ventilatorul ${name(d.entity)} pe ${event.target.value}?`,
+                              `Setezi ventilatorul ${name(entity)} pe ${event.target.value}?`,
                             )
                           }
                         >
-                          {!d.entity.attributes.fan_mode && (
+                          {!entity.attributes.fan_mode && (
                             <option value="" disabled>
                               Neconfirmat
                             </option>
                           )}
-                          {d.entity.attributes.fan_modes.map((fan: string) => (
+                          {entity.attributes.fan_modes.map((fan: string) => (
                             <option key={fan} value={fan}>
                               {fan}
                             </option>
@@ -307,22 +317,22 @@ export default function Dialogs({
                         </select>
                       </label>
                     )}
-                  {d.kind === 'temperature' && d.entity.entity_id.startsWith('water_heater.') && (
+                  {d.kind === 'temperature' && entity.entity_id.startsWith('water_heater.') && (
                     <label className="field boiler-mode-field">
                       Mod boiler
                       <select
                         aria-label="Mod boiler"
-                        value={d.entity.state}
+                        value={entity.state}
                         onChange={(event) =>
                           ask(
-                            d.entity.entity_id,
+                            entity.entity_id,
                             'set_operation_mode',
                             event.target.value,
-                            `Setezi ${name(d.entity)} pe ${event.target.value}?`,
+                            `Setezi ${name(entity)} pe ${event.target.value}?`,
                           )
                         }
                       >
-                        {(d.entity.attributes.operation_list || []).map((operation: string) => (
+                        {(entity.attributes.operation_list || []).map((operation: string) => (
                           <option key={operation} value={operation}>
                             {operation}
                           </option>
@@ -490,17 +500,19 @@ export default function Dialogs({
                   await post('rules', d.form);
                   setNotice('Regula a fost salvată oprită în HA.');
                 } else {
+                  const action =
+                    d.kind === 'volume'
+                      ? 'set_volume'
+                      : d.kind === 'temperature'
+                        ? 'set_temperature'
+                        : 'set_value';
                   await post('command', {
-                    entity_id: d.entity.entity_id,
-                    action:
-                      d.kind === 'volume'
-                        ? 'set_volume'
-                        : d.kind === 'temperature'
-                          ? 'set_temperature'
-                          : 'set_value',
+                    entity_id: entity.entity_id,
+                    action,
                     value: Number(d.value),
                   });
-                  setNotice('Comandă acceptată de HA.');
+                  track(entity.entity_id, action, Number(d.value));
+                  setNotice('Comandă trimisă la HA. Aștept confirmarea aparatului…');
                 }
                 setDialog(null);
               } catch (e: any) {

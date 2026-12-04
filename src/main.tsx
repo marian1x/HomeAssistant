@@ -80,7 +80,7 @@ import { auroraMix } from "./aurora-mix";
 import type { PaletteItem } from "./CommandPalette";
 import { energyFlow } from "./energy-flow";
 import { morph, reveal, useSpotlight } from "./motion";
-import { Freshness, PageSkeleton, norm } from "./ui";
+import { Freshness, PageSkeleton, type PendingConfirm, makePending, norm } from "./ui";
 import "./fonts.css";
 import "./style.css";
 import "./spatial.css";
@@ -427,12 +427,53 @@ function App() {
   // dialog. Climate, boiler, sockets and everything else still ask. The switch moves only
   // when HA reports the new state (no optimistic state); the server checks role and limits.
   const [sending, setSending] = useState<Record<string, true>>({});
+  const [awaiting, setAwaiting] = useState<Record<string, PendingConfirm>>({});
+  const track = (entity_id: string, action: string, v?: any) => {
+    const item = makePending(entity_id, name(data?.states[entity_id]), action, v);
+    if (!item) return;
+    if (item.match(data?.states[entity_id])) return;
+    setAwaiting((now) => ({ ...now, [entity_id]: item }));
+  };
+  useEffect(() => {
+    const entries = Object.values(awaiting);
+    if (!entries.length) return;
+    const confirmed: PendingConfirm[] = [];
+    for (const item of entries) {
+      if (item.match(data?.states[item.entity_id])) confirmed.push(item);
+    }
+    if (confirmed.length) {
+      setAwaiting((now) => {
+        const next = { ...now };
+        for (const item of confirmed) delete next[item.entity_id];
+        return next;
+      });
+      const last = confirmed[confirmed.length - 1];
+      setNotice(`Confirmat de aparat: ${last.deviceName} → ${last.summary}.`);
+    }
+  }, [data?.states, awaiting]);
+  useEffect(() => {
+    const entries = Object.values(awaiting);
+    if (!entries.length) return;
+    const timer = setInterval(() => {
+      const expired = entries.filter((item) => Date.now() - item.sentAt >= 45000);
+      if (!expired.length) return;
+      setAwaiting((now) => {
+        const next = { ...now };
+        for (const item of expired) delete next[item.entity_id];
+        return next;
+      });
+      const last = expired[expired.length - 1];
+      setNotice(`${last.deviceName}: comanda (${last.summary}) a fost trimisă la HA, dar aparatul nu a confirmat încă noua stare.`);
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [awaiting]);
   const isLight = (entity_id: string) => entity_id.startsWith("light.") || allDevices.some((d) => d.primary.entity_id === entity_id && controlCategory(d) === "lights");
   async function send(entity_id: string, action: string, v?: any) {
     if (sending[entity_id]) return;
     setSending((now) => ({ ...now, [entity_id]: true }));
     try {
       await post("command", { entity_id, action, ...(v !== undefined ? { value: v } : {}) });
+      track(entity_id, action, v);
       try { navigator.vibrate?.(12); } catch { /* no haptics */ }
     } catch (e: any) {
       setNotice(e.message);
@@ -448,8 +489,9 @@ function App() {
         action: dialog.action,
         ...(dialog.value !== undefined ? { value: dialog.value } : {}),
       });
+      track(dialog.entity_id, dialog.action, dialog.value);
       setNotice(
-        "Comandă acceptată de HA. Starea se actualizează la confirmare.",
+        "Comandă trimisă la HA. Aștept confirmarea aparatului…",
       );
       setDialog(null);
     } catch (e: any) {
@@ -803,6 +845,11 @@ function App() {
           </span>
           {!d.pending && entityControl(p)}
         </div>
+        {awaiting[p.entity_id] && (
+          <p className="pending-confirm" role="status">
+            Aștept confirmarea aparatului ({awaiting[p.entity_id].summary})…
+          </p>
+        )}
       </article>
     );
   }
@@ -1145,7 +1192,7 @@ function App() {
               canControl={canControl && !pending} control={entityControl}
               temperature={(entity, target) => setDialog({kind: "temperature", entity, value: target, title: name(entity)})}
               brightness={(entity, percent) => send(entity.entity_id, "set_brightness", percent)}
-              navigate={navigate} layout={layout} onLayout={changeLayout} onArrange={refreshUsage}/>
+              navigate={navigate} layout={layout} onLayout={changeLayout} onArrange={refreshUsage} awaiting={awaiting}/>
             {chart()}
           </>
         ) : tab === "tesla" ? (
@@ -1482,6 +1529,8 @@ function App() {
         confirm={confirm}
         post={post}
         setNotice={setNotice}
+        awaiting={awaiting}
+        track={track}
       />
       {palette && data && (
         <Suspense fallback={null}>

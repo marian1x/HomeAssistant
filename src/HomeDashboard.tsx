@@ -5,7 +5,7 @@ import EnergyFlow from './EnergyFlow';
 import { energyFlow } from './energy-flow';
 import { brief } from './brief';
 import { Num } from './motion';
-import { norm } from './ui';
+import { type PendingConfirm, norm } from './ui';
 import { type Layout, type View, arrange, groupOrder, move, moveGroup, pick, uses } from './arrange';
 import { ArrangeBar, Sortable, useSortable } from './ArrangeMode';
 import './home-control.css';
@@ -25,6 +25,7 @@ type Props = {
   layout: Layout;
   onLayout: (change: Partial<Layout>) => void;
   onArrange: () => void;
+  awaiting?: Record<string, PendingConfirm>;
 };
 
 const groups = [
@@ -62,6 +63,7 @@ const DeviceCommand = memo(function DeviceCommand({
   brightness,
   favorite,
   onFavorite,
+  pendingConfirm,
 }: {
   device: Device;
   control: Props['control'];
@@ -70,6 +72,7 @@ const DeviceCommand = memo(function DeviceCommand({
   brightness: Props['brightness'];
   favorite: boolean;
   onFavorite: () => void;
+  pendingConfirm?: PendingConfirm;
 }) {
   const state = d.primary, category = controlCategory(d), Icon = groups.find(g => g.id === category)?.icon || Plug;
   const [lightDraft, setLightDraft] = useState<number | null>(null);
@@ -118,11 +121,16 @@ const DeviceCommand = memo(function DeviceCommand({
             ))}
         </div>
       )}
+      {pendingConfirm && (
+        <p className="pending-confirm" role="status">
+          Aștept confirmarea aparatului ({pendingConfirm.summary})…
+        </p>
+      )}
     </article>
   );
 });
 
-export default function HomeDashboard({ data, devices, canControl, control, temperature, brightness, navigate, room, floor, onLocation, layout, onLayout, onArrange }: Props) {
+export default function HomeDashboard({ data, devices, canControl, control, temperature, brightness, navigate, room, floor, onLocation, layout, onLayout, onArrange, awaiting }: Props) {
   const [arranging, setArranging] = useState(false);
   // Favorites and named views are shared with the APK through the server layout.
   const [collection, setCollection] = useState(() => layout.favorites?.length ? 'fav' : 'all');
@@ -356,7 +364,7 @@ export default function HomeDashboard({ data, devices, canControl, control, temp
               </div>
             </header>
             {picked.length
-              ? <div className="home-device-grid">{picked.map(d => <DeviceCommand key={d.id} device={d} control={control} canControl={canControl} temperature={temperature} brightness={brightness} favorite={isFavorite(d)} onFavorite={() => toggleFavorite(d)} />)}</div>
+              ? <div className="home-device-grid">{picked.map(d => <DeviceCommand key={d.id} device={d} control={control} canControl={canControl} temperature={temperature} brightness={brightness} favorite={isFavorite(d)} onFavorite={() => toggleFavorite(d)} pendingConfirm={awaiting?.[d.primary.entity_id]} />)}</div>
               : <div className="home-control-empty"><Star size={24} /><span>{view ? 'Vederea este goală. Apasă Editează pentru a alege dispozitive.' : 'Nicio favorită încă. Atinge steaua unui dispozitiv.'}</span></div>}
           </section>
         )}
@@ -410,7 +418,7 @@ export default function HomeDashboard({ data, devices, canControl, control, temp
             {ordered.filter(g => category === 'all' || g.id === category).map((g, gi, visibleGroups) => {
               const items = sorted.filter(d => controlCategory(d) === g.id);
               if (!items.length) return null;
-              const card = (d: Device) => <DeviceCommand key={d.id} device={d} control={control} canControl={canControl && !arranging} temperature={temperature} brightness={brightness} favorite={isFavorite(d)} onFavorite={() => toggleFavorite(d)} />;
+              const card = (d: Device) => <DeviceCommand key={d.id} device={d} control={control} canControl={canControl && !arranging} temperature={temperature} brightness={brightness} favorite={isFavorite(d)} onFavorite={() => toggleFavorite(d)} pendingConfirm={awaiting?.[d.primary.entity_id]} />;
               const ids = items.map(d => d.id), previewIds = arranging ? sorter.preview(g.id, ids) : ids, byId = new Map(items.map(d => [d.id, d]));
               return (
                 <section className={'home-device-group' + (arranging ? ' arranging' : '')} key={g.id} aria-label={g.name}>

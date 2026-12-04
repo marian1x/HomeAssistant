@@ -590,6 +590,7 @@ html[data-vt="theme"]::view-transition-new(root) { z-index: 2; }
 .active-filter-chip { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; min-height: 32px; border: 1px solid var(--accent); border-radius: 999px; background: color-mix(in srgb, var(--accent) 14%, var(--surface)); color: var(--accent); font-size: 12px; font-weight: 500; cursor: pointer; white-space: nowrap; }
 .home-brightness-presets { display: flex; gap: 6px; margin-top: 8px; }
 .home-brightness-presets .temperature-preset { flex: 1; justify-content: center; min-height: 30px; padding: 4px 8px; font-size: 12px; }
+.pending-confirm { margin: 8px 0 0; padding: 6px 10px; border-radius: 8px; border: 1px solid color-mix(in srgb, var(--energy-solar) 45%, var(--line)); background: color-mix(in srgb, var(--energy-solar) 12%, var(--surface)); color: var(--text); font-size: 12px; line-height: 1.35; }
 .connection .conn-age { color: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
 .connection.stale .status-dot { background: var(--energy-solar); box-shadow: 0 0 0 3px color-mix(in srgb, var(--energy-solar) 24%, transparent); }
 .connection.stale .conn-age { color: var(--energy-solar); }
