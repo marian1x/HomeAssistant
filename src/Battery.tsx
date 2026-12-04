@@ -5,10 +5,10 @@ import { type Snapshot, type State, format, number, valid } from './model';
 import { Num } from './motion';
 
 type BmsPack = { cells: number[]; cell_temps: number[]; cell_min?: number; cell_max?: number; cell_spread_mv?: number;
-  soc?: number; soh?: number; cycles?: number; current?: number; voltage?: number; remaining_ah?: number; mos_temp?: number };
+  soc?: number; soh?: number; cycles?: number; current?: number; voltage?: number; remaining_ah?: number; mos_temp?: number; ambient_temp?: number };
 type BmsCtrl = { firmware?: string; heater_on_below?: number; heater_off_above?: number; charge_lowtemp_protect?: number;
   charge_lowtemp_protect_recover?: number; charge_current_limit?: number; discharge_current_limit?: number };
-type Bms = { available: boolean; status: string; poll_seconds?: number;
+type Bms = { available: boolean; status: string; poll_seconds?: number; heater_warning?: string | null;
   latest: { ts: number; pack: BmsPack; controller?: BmsCtrl; heater_phase?: string } | null };
 
 function BmsSection({ bms }: { bms: Bms | null }) {
@@ -35,9 +35,10 @@ function BmsSection({ bms }: { bms: Bms | null }) {
         </div>
         <div className="battery-ble-grid">
           <div className="ble-stat"><span>Diferenta celule</span><strong>{format(p.cell_spread_mv ?? null, 0)}<small> mV</small></strong><small>{format(lo ?? null, 3)}–{format(hi ?? null, 3)} V</small></div>
-          <div className="ble-stat"><span>Temperaturi celule</span><strong>{(p.cell_temps || []).map((t) => format(t, 1)).join(' · ') || '--'}<small> °C</small></strong><small>{p.mos_temp !== undefined ? 'placa ' + format(p.mos_temp, 1) + ' °C' : 'pe senzor'}</small></div>
+          <div className="ble-stat"><span>Temperaturi celule</span><strong>{(p.cell_temps || []).map((t) => format(t, 1)).join(' · ') || '--'}<small> °C</small></strong><small>{[p.mos_temp !== undefined ? 'MOS ' + format(p.mos_temp, 1) + ' °C' : '', p.ambient_temp !== undefined ? 'ambient ' + format(p.ambient_temp, 1) + ' °C' : ''].filter(Boolean).join(' · ') || 'pe senzor'}</small></div>
           <div className="ble-stat"><span><Flame size={13} />Incalzire</span><strong className="heater">{latest?.heater_phase || '--'}</strong><small>logica fixa, cere incarcare activa</small></div>
         </div>
+        {bms.heater_warning && <p className="form-error" role="alert" style={{ marginTop: '10px' }}><CircleAlert size={15} /> {bms.heater_warning}</p>}
         <div className="battery-settings">
           <h3><Settings2 size={15} />Setari BMS (doar citire)</h3>
           <dl>

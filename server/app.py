@@ -49,6 +49,19 @@ SERVICE = 'service'
 SERVICE_EXPIRES = 4102444800.0  # 2100-01-01: ends only on disconnect or HA revocation
 CHALLENGE_COOKIE = '__Secure-casa_local' if SECURE else 'casa_local'
 login_challenges, login_failures = {}, {}
+_build_cache = {'mtime': None, 'id': 'dev'}
+
+
+def build_id():
+    index_file = ROOT / 'dist/index.html'
+    try:
+        mtime = index_file.stat().st_mtime_ns
+    except OSError:
+        return 'dev'
+    if _build_cache['mtime'] != mtime:
+        _build_cache['id'] = hashlib.sha256(index_file.read_bytes()).hexdigest()[:12]
+        _build_cache['mtime'] = mtime
+    return _build_cache['id']
 
 
 def publish(peer, entity=None):
@@ -99,11 +112,18 @@ async def sweep():
     for key in list(login_challenges):
         if login_challenges[key]['expires'] < time.time():
             login_challenges.pop(key, None)
+    now = time.time()
     for ip in list(login_failures):
-        login_failures[ip] = [stamp for stamp in login_failures[ip] if time.time() - stamp < 900]
+        login_failures[ip] = [stamp for stamp in login_failures[ip] if now - stamp < 900]
         if not login_failures[ip]:
             login_failures.pop(ip, None)
-    rate_buckets.clear()
+    for sid in list(rate_buckets):
+        rate_buckets[sid] = [stamp for stamp in rate_buckets[sid] if now - stamp < 60]
+        if not rate_buckets[sid]:
+            rate_buckets.pop(sid, None)
+    for peer in list(peers.values()):
+        for eid in [k for k, t in peer.last_command.items() if now - t > 60]:
+            peer.last_command.pop(eid, None)
 
 
 @asynccontextmanager
@@ -233,7 +253,7 @@ def snapshot(peer, session):
             'connected': peer.connected, 'last_update': peer.last_update, 'csrf': session['csrf'],
             'states': peer.states, 'entities': list(peer.entities.values()), 'devices': peer.devices, 'areas': peer.areas,
             'floors': getattr(peer, 'floors', []), 'house': HOUSE,
-            'bindings': BINDINGS, 'helpers': HELPERS,
+            'bindings': BINDINGS, 'helpers': HELPERS, 'build': build_id(),
             'layout': layout_of(user['id']) if user else None,
             'profiles': store.profiles(), 'active_profile': store.active_profile(), 'policy_stamp': policy_stamp['n']}
 
@@ -629,9 +649,13 @@ async def energy_dashboard(request: Request, start: str, end: str, mode: Literal
     feed = await peer.call({'type':'home_energy_policy/outlook'})
     tz = ZoneInfo(feed['timezone'])
     now = datetime.now(tz)
-    result = await energy_data(peer,start,end,policy,mode,feed['timezone'])
-    month = await energy_data(peer,now.replace(day=1).date().isoformat(),now.date().isoformat(),policy,'historical',feed['timezone'])
-    training = await energy_data(peer,(now.date()-timedelta(days=28)).isoformat(),now.date().isoformat(),policy,'historical',feed['timezone'])
+    month_start = now.replace(day=1).date().isoformat()
+    today = now.date().isoformat()
+    train_start = (now.date() - timedelta(days=28)).isoformat()
+    req_specs = [(start, end, mode), (month_start, today, 'historical'), (train_start, today, 'historical')]
+    unique = list(dict.fromkeys(req_specs))
+    fetched = dict(zip(unique, await asyncio.gather(*(energy_data(peer, s, e, policy, m, feed['timezone']) for s, e, m in unique))))
+    result, month, training = (fetched[spec] for spec in req_specs)
     return {'report':result,'month':month,'outlook':energy.forecast(feed,training,policy['config'],policy['tariffs']),
             'pricing':{'revision':policy['revision'],'config':{k:v for k,v in policy['config'].items() if k.startswith('energy_')},
                        'active':policy['active_tariff'],'history':policy['tariffs']},'timezone':feed['timezone']}
@@ -1118,7 +1142,7 @@ async def local_user_delete(user_id: str, request: Request):
 
 @app.get(BASE + '/api/health')
 async def health():
-    return {'ok': True, 'version': '0.1.0'}
+    return {'ok': True, 'version': '0.1.0', 'build': build_id()}
 
 
 if (ROOT / 'dist/assets').exists():

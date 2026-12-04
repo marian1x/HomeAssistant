@@ -22,6 +22,7 @@ export type Snapshot = {
   profiles?: EnergyProfile[];
   active_profile?: { id: string; at: number; by: string } | null;
   policy_stamp?: number;
+  build?: string;
 };
 export type EnergyProfile = { id: string; name: string; icon: string; values: Record<string, any>; updated?: number; updated_by?: string };
 export type HousePlan = {

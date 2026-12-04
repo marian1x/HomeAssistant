@@ -1,0 +1,8 @@
+[Unit]
+Description=Daily verified backup of Casa Salavat Pi5 state and config
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/casa-pi5-backup.sh
+Nice=15
+IOSchedulingClass=idle

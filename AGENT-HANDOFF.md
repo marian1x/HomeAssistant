@@ -1,6 +1,6 @@
 # Casa Salavat - ghid pentru alt agent AI
 
-Verificat direct pe sisteme la 2026-11-10; sectiunile datate sunt mai noi (ultima 2026-11-25). Document intern, fara parole,
+Verificat direct pe sisteme la 2026-11-10; sectiunile datate sunt mai noi (ultima 2026-12-05). Document intern, fara parole,
 tokenuri sau chei private. Starea dispozitivelor se poate schimba dupa verificare.
 Acest document are prioritate fata de notele istorice de instalare din README.
 
@@ -573,3 +573,47 @@ vechi despre Hue lipsa, TCL neconfigurat sau Tesla neautentificat sunt depasite.
   Toate versiunile trebuie semnate cu aceeasi cheie; nu o regenera.
 - Ordinea corecta pentru schimbari de contract: intai serverul pe Pi5, apoi push in
   `android/` (APK-ul nou se bazeaza pe endpointurile noi).
+
+## Intarire si imbunatatiri din 2026-12-05 (Pi4 + Pi5 + Web + Ops)
+
+- **HA (`home_energy_policy`) pe Pi4:**
+  - `runtime.py` + `schema.py`: corectat `cold_charge()` sa nu stearga `active` daca oprirea
+    `switch.deye_battery_grid_charging` esueaza sau este in cooldown (reincearca automat la
+    tick-ul urmator, `pending_off` in atributul `cold_charge`); adaugat `cold_charge_use_ble_min`
+    (implicit `true`, foloseste temperatura minima a celulelor BLE cand citirea e proaspata,
+    cu fallback automat la `sensor.deye_battery_temperature`, raportat in `temp_source`).
+  - `runtime.py`: watchdog proactiv cu `persistent_notification` (cu auto-dismiss la revenire)
+    daca Deye devine offline/stale > 15 min sau apar 3 erori consecutive de tick.
+  - `bms.py` + `bms_ble.py` + `sensor.py`: `heater_phase` calculat din temperaturile pack-ului
+    chiar daca citirea `ctrl` expira; `samples` salveaza si `mos_temp`, `ambient_temp`,
+    `grid_assist`; tabela `raw_snapshots` (retentie 14 zile, captura orara sau la 15 min sub
+    2°C); alerta `heater_stalled()` cu `persistent_notification` (cooldown 6h) si camp
+    `heater_warning`; 3 senzori nativi HA (`sensor.home_energy_battery_min_cell_temperature`,
+    `sensor.home_energy_battery_cell_spread`, `sensor.home_energy_battery_mos_temperature`);
+    `telemetry` adaugat in `_unrecorded_attributes`; SQLite in mod `WAL` pentru BMS si Tesla log.
+  - Backup si rollback Pi4: `/config/.policy-backups/hardening-20261205-000530/ROLLBACK.md`.
+- **Backend Pi5 (`server/`) si Web (`src/`):**
+  - `server/policy.py`: `telemetry` adaugat in `ATTRS`; `server/ha.py`: `asyncio.Lock` per-peer
+    in `Peer.token()` si logging fara secrete la ciclul WS; `server/store.py`: SQLite `WAL`;
+    `server/app.py`: `build` ID (SHA-256[:12] al `dist/index.html`) in `/casa/api/health` si
+    snapshot SSE, rate limiter cu fereastra glisanta reala + curatare `peer.last_command`,
+    paralelizare si deduplicare `energy_data()` in `/api/v1/energy-dashboard`.
+  - Web UI: banner discret `"Reincarca"` cand `build` se schimba prin SSE; detectie expirare
+    sesiune 401 pe `EventSource.onerror` cu revenire curata la login; banda de alerta pentru
+    killswitch/eroare politica; editor complet de vederi custom (`+ Vedere` / `Editeaza` /
+    `Sterge`, sincronizat cu Android prin `/casa/api/layout`); `ambient_temp`, `heater_warning`
+    si `temp_source` in panourile Baterie / Politica.
+  - Teste & CI: `tests/test_hardening.py` (backend), `tests/model-contract.mjs` (contract
+    server/web/Android), `.github/workflows/checks.yml` (CI automat pentru web/backend/HA,
+    fara sa atinga `android/**`).
+  - Backup si rollback Pi5: `/home/pi5/backups/home-control-20261205-000335/ROLLBACK.md`.
+- **Ops Pi5:**
+  - Backup zilnic automat SQLite (`/var/lib/home-control`) + `/etc/home-control.env` +
+    `/etc/nginx` prin `/usr/local/sbin/casa-pi5-backup.sh` si `casa-pi5-backup.timer`
+    (04:15 zilnic, retentie 14 zile, verificare `PRAGMA quick_check` si `gzip -t`, in
+    `/var/backups/casa-pi5`, permisiuni `0700`/`0600`, sursa in `ops/pi5-backup/`).
+  - `/boot/firmware/cmdline.txt`: adaugat `cgroup_enable=memory cgroup_memory=1` (backup in
+    `/var/backups/casa-pi5/cmdline.txt.bak-20261204`); se activeaza la urmatorul reboot
+    planificat al Pi5 (nu s-a facut reboot automat).
+  - Copia Windows activa este `C:\Users\maria\Desktop\Projects\HomeAssistant` (`C:\Users\maria\home-control-web`
+    este o copie mai veche din noiembrie; nu edita in ea).

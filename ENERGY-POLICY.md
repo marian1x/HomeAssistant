@@ -201,3 +201,18 @@ Writes only on transition, with hysteresis (3→6°C) and a command cooldown; re
 switch and legacy-conflict guard; only turns off a switch it turned on (never fights a manual
 change). Status in the policy sensor attribute `cold_charge`; shown on the policy page. Tests:
 `tests/test_coldcharge.py`. Armed by the owner for the next cold morning.
+
+### Hardening (2026-12-05)
+
+- `cold_charge_use_ble_min` (default `true`, group `battery`): uses the coldest fresh BLE cell
+  temperature from `bms_ble` when available, falling back automatically to
+  `sensor.deye_battery_temperature` (`temp_source` in `cold_charge` status).
+- Retry-safe switch-off: `cold_charge` only clears `active` once `switch.deye_battery_grid_charging`
+  is confirmed `off` or after `_set_grid_charge(False)` succeeds; if unavailable or in cooldown,
+  it keeps `active=True` (`pending_off=True`) and retries on the next tick.
+- Proactive watchdogs: creates/auto-dismisses HA `persistent_notification` alerts if Deye data
+  is offline/stale > 15 min (`home_energy_policy_deye_offline`) or after 3 consecutive tick
+  errors (`home_energy_policy_error`).
+- `telemetry` is excluded from HA Recorder (`_unrecorded_attributes`) and whitelisted in Pi5
+  `server/policy.py` `ATTRS`. SQLite databases (`home_energy_policy_bms.db`,
+  `home_energy_policy_tesla.db`) use `journal_mode=WAL` and `busy_timeout=5000`.

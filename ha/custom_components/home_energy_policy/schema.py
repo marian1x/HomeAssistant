@@ -135,6 +135,7 @@ field('cold_charge_enabled', 'Injectie din retea pe frig, inainte de rasarit', '
 field('cold_charge_temp_c', 'Porneste injectia sub', 'battery', 3, low=-10, high=10, step=.5, unit='C')
 field('cold_charge_recover_c', 'Opreste cand bateria atinge', 'battery', 6, low=0, high=15, step=.5, unit='C')
 field('cold_charge_hours_before_sunrise', 'Fereastra inainte de rasarit', 'battery', 3, low=1, high=6, unit='h')
+field('cold_charge_use_ble_min', 'Foloseste temperatura min. celula BLE (cand e disponibila)', 'battery', True, 'boolean')
 
 DEFAULTS = {f['key']: f['default'] for f in FIELDS}
 

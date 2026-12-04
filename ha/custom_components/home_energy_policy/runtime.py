@@ -54,6 +54,10 @@ class Policy:
         self.fleet = None
         self.bms = None
         self._cold_status = {}
+        self._deye_offline_since = None
+        self._deye_alerted = False
+        self._error_streak = 0
+        self._error_alerted = False
 
     async def load(self):
         saved = await self.store.async_load() or {}
@@ -157,7 +161,11 @@ class Policy:
         targets (the Deye program SOC still bounds any grid charge)."""
         c = self.config
         mem = self.memory.setdefault('cold_charge', {'active': False, 'last_write': 0.0})
-        temp = self.number(BATTERY_TEMP, c['power_stale_seconds'])
+        ble_temp = self.bms.min_cell_temp() if c.get('cold_charge_use_ble_min', True) and getattr(self, 'bms', None) else None
+        if ble_temp is not None:
+            temp, temp_source = ble_temp, 'ble_min'
+        else:
+            temp, temp_source = self.number(BATTERY_TEMP, c['power_stale_seconds']), 'deye'
         sun = self.state('sun.sun')
         next_rising = None
         if sun:
@@ -179,12 +187,16 @@ class Policy:
                 await self._set_grid_charge(True)
                 mem.update(active=True, since=time.time(), last_write=time.time())
         elif not should and mem.get('active'):
-            if available and switch.state == 'on' and cooldown_ok:
+            if available and switch.state == 'off':
+                mem.update(active=False, since=time.time())
+            elif available and switch.state == 'on' and cooldown_ok:
                 await self._set_grid_charge(False)
-                mem['last_write'] = time.time()
-            mem.update(active=False, since=time.time())
+                mem.update(active=False, since=time.time(), last_write=time.time())
+        pending_off = bool(not should and mem.get('active'))
         self._cold_status = {'enabled': c['cold_charge_enabled'], 'active': mem.get('active', False),
-                             'reason': reason, 'battery_temp': temp,
+                             'pending_off': pending_off,
+                             'reason': reason + (' (asteapta oprire comutator)' if pending_off else ''),
+                             'battery_temp': temp, 'temp_source': temp_source,
                              'grid_charge_switch': switch.state if available else None}
 
     async def enforce_ev_limit(self, o):
@@ -551,11 +563,51 @@ class Policy:
                     self.status['telemetry'] = {k: t[k] for k in ('live', 'status', 'last_message', 'signals_day', 'signals_month', 'stopped', 'config_exp')} | {
                         'cost_month_usd': t['costs']['stream_month_usd'], 'api_month_usd': t['costs']['api_month_usd'],
                         'stream_allowed_usd': t['costs']['stream_allowed_usd'], 'trial': t['costs']['trial']}
+                await self._watchdog(o['power_ok'], None)
                 await self.save()
             except Exception as error:
                 self.status = self.status | {'phase': 'Eroare, control suspendat', 'last_error': type(error).__name__, 'updated_at': dt_util.now().isoformat()}
                 _LOGGER.error('Energy policy cycle failed: %s', type(error).__name__)
+                await self._watchdog(None, type(error).__name__)
             async_dispatcher_send(self.hass, DOMAIN)
+
+    async def _notify_service(self, action, payload):
+        try:
+            await self.hass.services.async_call('persistent_notification', action, payload)
+        except Exception:
+            pass
+
+    async def _watchdog(self, power_ok, error_name):
+        now = time.time()
+        if power_ok is True:
+            self._deye_offline_since = None
+            if self._deye_alerted:
+                self._deye_alerted = False
+                await self._notify_service('dismiss', {'notification_id': 'home_energy_policy_deye_offline'})
+        elif power_ok is False:
+            if self._deye_offline_since is None:
+                self._deye_offline_since = now
+            elif not self._deye_alerted and now - self._deye_offline_since >= 900:
+                self._deye_alerted = True
+                await self._notify_service('create', {
+                    'title': 'Invertor Deye fara date (>15 min)',
+                    'message': 'Citirile electrice de la loggerul Deye sunt indisponibile sau vechi de peste 15 minute. Verifica conexiunea Wi-Fi/IP-ul loggerului in router.',
+                    'notification_id': 'home_energy_policy_deye_offline',
+                })
+        if error_name:
+            self._error_streak += 1
+            if self._error_streak >= 3 and not self._error_alerted:
+                self._error_alerted = True
+                await self._notify_service('create', {
+                    'title': 'Eroare Politica Energie',
+                    'message': f'Controlerul energetic a esuat consecutiv ({error_name}). Controlul automat este suspendat pana la remediere.',
+                    'notification_id': 'home_energy_policy_error',
+                })
+        elif power_ok is not None:
+            self._error_streak = 0
+            if self._error_alerted:
+                self._error_alerted = False
+                await self._notify_service('dismiss', {'notification_id': 'home_energy_policy_error'})
 
     async def call(self, domain, service, entity, data, key, expected=None):
         # Recheck immediately before every physical write, including multi-call sequences.

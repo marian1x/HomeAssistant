@@ -2,6 +2,7 @@
 import asyncio
 import contextlib
 import json
+import logging
 import time
 from urllib.parse import urlparse
 
@@ -9,6 +10,8 @@ import httpx
 import websockets
 
 from .policy import Rejected, clean_state
+
+_LOGGER = logging.getLogger('home_control.ha')
 
 
 class Peer:
@@ -27,6 +30,7 @@ class Peer:
         self.subscribers = {}
         self.last_command = {}
         self.command_lock = asyncio.Lock()
+        self._token_lock = asyncio.Lock()
         self.metadata_task = None
         self.metadata_dirty = False
         self.event_revision = 0
@@ -41,15 +45,20 @@ class Peer:
         if not session:
             raise Rejected('Sesiunea a expirat.', 401)
         if session['expires_at'] < time.time() + 60:
-            async with httpx.AsyncClient(timeout=12) as client:
-                response = await client.post(self.ha_url + '/auth/token', data={'grant_type': 'refresh_token', 'refresh_token': session['refresh_token'], 'client_id': self.client_id})
-                if response.status_code in (400, 401, 403):
-                    self.store.remove(self.sid)
-                    raise Rejected('Autentificarea HA a expirat.', 401)
-                response.raise_for_status()
-                data = response.json()
-            session.update(access_token=data['access_token'], expires_at=time.time() + data['expires_in'])
-            self.store.save(self.sid, session)
+            async with self._token_lock:
+                session = self.store.get(self.sid)
+                if not session:
+                    raise Rejected('Sesiunea a expirat.', 401)
+                if session['expires_at'] < time.time() + 60:
+                    async with httpx.AsyncClient(timeout=12) as client:
+                        response = await client.post(self.ha_url + '/auth/token', data={'grant_type': 'refresh_token', 'refresh_token': session['refresh_token'], 'client_id': self.client_id})
+                        if response.status_code in (400, 401, 403):
+                            self.store.remove(self.sid)
+                            raise Rejected('Autentificarea HA a expirat.', 401)
+                        response.raise_for_status()
+                        data = response.json()
+                    session.update(access_token=data['access_token'], expires_at=time.time() + data['expires_in'])
+                    self.store.save(self.sid, session)
         return session['access_token']
 
     async def reader(self):
@@ -166,9 +175,9 @@ class Peer:
                     await reader
             except asyncio.CancelledError:
                 break
-            except Exception:
+            except Exception as error:
                 # Never log access/refresh tokens, request URLs, or HA credentials.
-                pass
+                _LOGGER.warning('HA WebSocket cycle ended: %s', type(error).__name__)
             finally:
                 self.connected = False
                 self.socket = None

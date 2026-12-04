@@ -1,11 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, ArrowUpDown, ArrowUpRight, Car, Check, CloudSun, Flame, House, LayoutGrid, Lightbulb, Plug, Search, SlidersHorizontal, Star, Sun, Thermometer, Volume2, Wind, X } from 'lucide-react';
+import { ArrowDown, ArrowUp, ArrowUpDown, ArrowUpRight, Car, Check, CloudSun, Flame, House, LayoutGrid, Lightbulb, Pencil, Plug, Plus, Search, SlidersHorizontal, Star, Sun, Thermometer, Trash2, Volume2, Wind, X } from 'lucide-react';
 import { type Device, type Snapshot, type State, controllable, controlCategory, deviceReading, format, houseFloors, houseRooms, inLocation, valid } from './model';
 import EnergyFlow from './EnergyFlow';
 import { energyFlow } from './energy-flow';
 import { brief } from './brief';
 import { Num } from './motion';
-import { type Layout, arrange, groupOrder, move, moveGroup, pick, uses } from './arrange';
+import { type Layout, type View, arrange, groupOrder, move, moveGroup, pick, uses } from './arrange';
 import { ArrangeBar, Sortable, useSortable } from './ArrangeMode';
 import './home-control.css';
 
@@ -15,6 +15,18 @@ type Props={data:Snapshot|null;devices:Device[];history:any;canControl:boolean;c
   layout:Layout;onLayout:(change:Partial<Layout>)=>void;onArrange:()=>void};
 const groups=[{id:'lights',name:'Iluminat',icon:Lightbulb},{id:'climate',name:'Climatizare',icon:Wind},{id:'water',name:'Apa calda',icon:Flame},
   {id:'power',name:'Prize si relee',icon:Plug},{id:'media',name:'Media',icon:Volume2},{id:'mobility',name:'Mobilitate',icon:Car}];
+const VIEW_ICONS = [
+  ['star', 'Stea'], ['home', 'Acasa'], ['sofa', 'Living'], ['bed', 'Dormitor'], ['kitchen', 'Bucatarie'],
+  ['light', 'Lumini'], ['climate', 'Clima'], ['power', 'Prize'], ['car', 'Masina'], ['sun', 'Zi'],
+  ['moon', 'Seara'], ['shield', 'Securitate'], ['water', 'Apa'], ['media', 'Media'], ['child', 'Copii'], ['work', 'Birou'],
+] as const;
+
+function slugViewId(name: string, existing: string[]) {
+  const base = name.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 32) || 'vedere';
+  let id = base, n = 2;
+  while (existing.includes(id) || id === 'all' || id === 'fav') id = `${base.slice(0, 28)}-${n++}`;
+  return id;
+}
 
 function DeviceCommand({device:d,control,canControl,temperature,brightness,favorite,onFavorite}:{device:Device;control:Props['control'];canControl:boolean;temperature:Props['temperature'];brightness:Props['brightness'];favorite:boolean;onFavorite:()=>void}) {
   const state=d.primary, category=controlCategory(d), Icon=groups.find(g=>g.id===category)?.icon || Plug;
@@ -42,10 +54,36 @@ export default function HomeDashboard({data,devices,canControl,control,temperatu
   const [arranging,setArranging]=useState(false);
   // Favorites and named views are shared with the APK through the server layout.
   const [collection,setCollection]=useState(()=>layout.favorites?.length?'fav':'all');
+  const [editingView,setEditingView]=useState<{id:string|null;name:string;icon:string;items:string[];filter:string}|null>(null);
   const view=layout.views?.find(v=>v.id===collection);
   const picked=collection==='fav'?pick(devices,layout.favorites||[]):view?pick(devices,view.items):null;
   const isFavorite=(d:Device)=>(layout.favorites||[]).includes(d.id);
   const toggleFavorite=(d:Device)=>onLayout({favorites:isFavorite(d)?layout.favorites.filter(id=>id!==d.id):[...(layout.favorites||[]),d.id].slice(0,100)});
+  const controllableDevices=devices.filter(controllable);
+  const openNewView=()=>setEditingView({id:null,name:'',icon:'star',items:[],filter:''});
+  const openEditView=(v:View)=>setEditingView({id:v.id,name:v.name,icon:v.icon||'star',items:[...v.items],filter:''});
+  const saveView=()=>{
+    if(!editingView)return;
+    const cleanName=editingView.name.trim().slice(0,40);
+    if(!cleanName)return;
+    const views=layout.views||[];
+    const items=[...new Set(editingView.items)].slice(0,200);
+    if(editingView.id){
+      onLayout({views:views.map(v=>v.id===editingView.id?{...v,name:cleanName,icon:editingView.icon,items}:v)});
+      setCollection(editingView.id);
+    }else{
+      const id=slugViewId(cleanName,views.map(v=>v.id));
+      onLayout({views:[...views,{id,name:cleanName,icon:editingView.icon,items}].slice(0,12)});
+      setCollection(id);
+    }
+    setEditingView(null);
+  };
+  const deleteView=(v:View)=>{
+    if(!window.confirm(`Stergi vederea "${v.name}"? Dispozitivele nu sunt afectate.`))return;
+    onLayout({views:(layout.views||[]).filter(x=>x.id!==v.id)});
+    setEditingView(null);
+    setCollection('all');
+  };
   const [category,setCategory]=useState('all'),[query,setQuery]=useState('');
   const [showOffline,setShowOffline]=useState(false);
   const [now,setNow]=useState(()=>new Date());
@@ -77,11 +115,31 @@ export default function HomeDashboard({data,devices,canControl,control,temperatu
     <section className="room-command-center" aria-label="Controlul camerelor">
       <header className="room-command-heading"><div><span className="eyebrow">CONTROL DIRECT</span><h2>{room==='all'?(floor==='all'?'Dispozitivele casei':floor):room}</h2><span className="room-device-count">{scoped.length} dispozitive integrate pentru control</span></div><div className="room-command-actions">{data&&<button className={'button arrange-toggle'+(arranging?' selected':'')} aria-pressed={arranging} onClick={toggleArrange}><ArrowUpDown size={16}/>Aranjeaza</button>}<button className="text-button" onClick={()=>navigate('devices',room,floor)}>Inventar dispozitive <ArrowUpRight size={16}/></button></div></header>
       {arranging&&<ArrangeBar sort={layout.sort} days={layout.usage_days||30} onSort={sort=>onLayout({sort})} onDone={()=>setArranging(false)}/>}
-      {data&&<div className="room-tabs collection-tabs" role="tablist" aria-label="Colectii">{[{id:'all',name:'Toate'},{id:'fav',name:'Favorite'},...(layout.views||[])].map(c=><button role="tab" key={c.id} aria-selected={collection===c.id} onClick={()=>{setCollection(c.id);setArranging(false);}}>{c.id==='fav'&&<Star size={14}/>}{c.name}<small className="tab-count" aria-hidden="true">{c.id==='all'?devices.filter(controllable).length:c.id==='fav'?(layout.favorites||[]).length:(c as any).items.length}</small></button>)}</div>}
-      {picked&&<section className="home-device-group" aria-label={view?view.name:'Favorite'}><header><h3><Star size={17}/>{view?view.name:'Favorite'}</h3><small>{picked.length} dispozitive{view?' · vederea se editeaza din aplicatia Android':''}</small></header>
+      {data&&<div className="room-tabs collection-tabs" role="tablist" aria-label="Colectii">{[{id:'all',name:'Toate'},{id:'fav',name:'Favorite'},...(layout.views||[])].map(c=><button role="tab" key={c.id} aria-selected={collection===c.id} onClick={()=>{setCollection(c.id);setArranging(false);setEditingView(null);}}>{c.id==='fav'&&<Star size={14}/>}{c.name}<small className="tab-count" aria-hidden="true">{c.id==='all'?controllableDevices.length:c.id==='fav'?(layout.favorites||[]).length:(c as any).items.length}</small></button>)}{(layout.views||[]).length<12&&<button type="button" className="view-add-tab" title="Creeaza o vedere personalizata" onClick={openNewView}><Plus size={14}/>Vedere</button>}</div>}
+      {editingView&&<section className="view-editor" aria-label={editingView.id?'Editeaza vederea':'Vedere noua'}>
+        <header><h3>{editingView.id?'Editeaza vederea':'Vedere noua'}</h3><button type="button" className="icon-button" aria-label="Inchide editorul" onClick={()=>setEditingView(null)}><X size={16}/></button></header>
+        <div className="view-editor-fields">
+          <input aria-label="Nume vedere" placeholder="ex. Seara, Copii, Plecare" maxLength={40} value={editingView.name} onChange={e=>setEditingView({...editingView,name:e.target.value})}/>
+          <select aria-label="Iconita vedere" value={editingView.icon} onChange={e=>setEditingView({...editingView,icon:e.target.value})}>{VIEW_ICONS.map(([id,label])=><option key={id} value={id}>{label}</option>)}</select>
+          <input type="search" aria-label="Filtreaza dispozitive" placeholder="Filtreaza dispozitive..." value={editingView.filter} onChange={e=>setEditingView({...editingView,filter:e.target.value})}/>
+        </div>
+        <div className="view-editor-devices">{controllableDevices.filter(d=>!editingView.filter||`${d.name} ${d.area} ${d.floor}`.toLocaleLowerCase().includes(editingView.filter.toLocaleLowerCase())).map(d=>{
+          const checked=editingView.items.includes(d.id);
+          return <label key={d.id} className={'view-device-opt'+(checked?' on':'')}><input type="checkbox" checked={checked} onChange={e=>setEditingView({...editingView,items:e.target.checked?[...editingView.items,d.id]:editingView.items.filter(x=>x!==d.id)})}/><span><strong>{d.name}</strong><small>{d.floor} / {d.area}</small></span></label>;
+        })}</div>
+        <footer className="view-editor-actions">
+          <small>{editingView.items.length} dispozitive selectate · se sincronizeaza cu aplicatia Android</small>
+          <div>
+            {editingView.id&&view&&<button type="button" className="button" onClick={()=>deleteView(view)}><Trash2 size={14}/>Sterge</button>}
+            <button type="button" className="button" onClick={()=>setEditingView(null)}>Renunta</button>
+            <button type="button" className="button primary" disabled={!editingView.name.trim()} onClick={saveView}><Check size={15}/>Salveaza</button>
+          </div>
+        </footer>
+      </section>}
+      {picked&&!editingView&&<section className="home-device-group" aria-label={view?view.name:'Favorite'}><header><h3><Star size={17}/>{view?view.name:'Favorite'}</h3><div className="view-head-actions"><small>{picked.length} dispozitive</small>{view&&<><button type="button" className="icon-button" title={'Editeaza '+view.name} aria-label={'Editeaza '+view.name} onClick={()=>openEditView(view)}><Pencil size={15}/></button><button type="button" className="icon-button" title={'Sterge '+view.name} aria-label={'Sterge '+view.name} onClick={()=>deleteView(view)}><Trash2 size={15}/></button></>}</div></header>
         {picked.length?<div className="home-device-grid">{picked.map(d=><DeviceCommand key={d.id} device={d} control={control} canControl={canControl} temperature={temperature} brightness={brightness} favorite={isFavorite(d)} onFavorite={()=>toggleFavorite(d)}/>)}</div>
-          :<div className="home-control-empty"><Star size={24}/><span>{view?'Vederea este goala.':'Nicio favorita inca. Atinge steaua unui dispozitiv.'}</span></div>}</section>}
-      {!picked&&<>
+          :<div className="home-control-empty"><Star size={24}/><span>{view?'Vederea este goala. Apasa Editeaza pentru a alege dispozitive.':'Nicio favorita inca. Atinge steaua unui dispozitiv.'}</span></div>}</section>}
+      {!picked&&!editingView&&<>
       <div className="floor-tabs" role="tablist" aria-label="Nivel">{['all',...houseFloors(data)].map(f=><button role="tab" key={f} aria-label={f==='all'?'Toata casa':f} aria-selected={floor===f} onClick={()=>{onLocation(f,'all');setQuery('');}}>{f==='all'?<><House size={15}/>Toata casa</>:f}<small className="tab-count" aria-hidden="true">{placeCount(f,'all')}</small></button>)}</div>
       <div className="room-tabs" role="tablist" aria-label="Camere">{roomTabs.map(r=><button role="tab" key={r} aria-label={r==='all'?'Toate camerele':r} aria-selected={room===r} onClick={()=>{onLocation(floor,r);setQuery('');}}>{r==='all'?'Toate camerele':r}<small className="tab-count" aria-hidden="true">{placeCount(floor,r)}</small></button>)}</div>
       <label className="home-category-select"><LayoutGrid size={17}/><select aria-label="Tip dispozitiv" value={category} onChange={e=>setCategory(e.target.value)}>{[{id:'all',name:'Toate dispozitivele'},...ordered].map(g=><option key={g.id} value={g.id}>{g.name} ({g.id==='all'?scoped.length:counts(g.id)})</option>)}</select></label>

@@ -57,6 +57,9 @@ class Journal:
     # ---- storage (executor) ----------------------------------------------------------------
     def _open(self):
         db = sqlite3.connect(self.path, check_same_thread=False)
+        db.execute('PRAGMA journal_mode=WAL')
+        db.execute('PRAGMA synchronous=NORMAL')
+        db.execute('PRAGMA busy_timeout=5000')
         db.executescript(SCHEMA)
         db.commit()
         row = db.execute("SELECT value FROM meta WHERE key='state'").fetchone()

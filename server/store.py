@@ -32,6 +32,9 @@ class Store:
         self.crypto = Fernet(key_path.read_bytes())
         self.db = sqlite3.connect(root / 'app.sqlite', check_same_thread=False)
         os.chmod(root / 'app.sqlite', 0o600)
+        self.db.execute('PRAGMA journal_mode=WAL')
+        self.db.execute('PRAGMA synchronous=NORMAL')
+        self.db.execute('PRAGMA busy_timeout=5000')
         self.db.executescript('''
             CREATE TABLE IF NOT EXISTS sessions (id TEXT PRIMARY KEY, payload BLOB, expires REAL);
             CREATE TABLE IF NOT EXISTS users (id TEXT PRIMARY KEY, name TEXT, role TEXT DEFAULT 'viewer');

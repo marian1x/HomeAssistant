@@ -88,3 +88,37 @@ def test_stream_reassembles_fragments_and_resyncs_on_garbage():
 def test_parse_device_rejects_non_read_frames():
     assert bms.parse_device(b'\x00\x01\x00\x00\x08\x00') is None   # a status/ack frame, not a read
     assert bms.parse_device(b'\x00') is None
+
+
+def test_heater_stalled_detects_cold_pack_not_warming_under_charge():
+    now = 10000.0
+    # Cold cells (< 1 C), charging active, flat temperature for 35 min -> warning
+    flat = [
+        {'ts': now - 2000, 'temps': [0.2, 0.8], 'current': 5.0},
+        {'ts': now - 1400, 'temps': [0.2, 0.8], 'current': 5.0},
+        {'ts': now - 700, 'temps': [0.3, 0.8], 'current': 5.0},
+        {'ts': now, 'temps': [0.3, 0.9], 'current': 5.0},
+    ]
+    assert bms.heater_stalled(flat, now) is not None
+    # Grid assist active even with 0 A net current -> still warns
+    assist = [
+        {'ts': now - 2000, 'temps': [-0.5, 0.1], 'current': 0.0, 'grid_assist': True},
+        {'ts': now - 1300, 'temps': [-0.5, 0.1], 'current': 0.0, 'grid_assist': True},
+        {'ts': now - 600, 'temps': [-0.4, 0.1], 'current': 0.0, 'grid_assist': True},
+        {'ts': now, 'temps': [-0.4, 0.2], 'current': 0.0, 'grid_assist': True},
+    ]
+    assert bms.heater_stalled(assist, now) is not None
+    # Warming by >= 0.3 C -> OK, no warning
+    warming = [
+        {'ts': now - 2000, 'temps': [0.0, 0.5], 'current': 5.0},
+        {'ts': now - 1400, 'temps': [0.2, 0.7], 'current': 5.0},
+        {'ts': now - 700, 'temps': [0.4, 0.9], 'current': 5.0},
+        {'ts': now, 'temps': [0.6, 1.1], 'current': 5.0},
+    ]
+    assert bms.heater_stalled(warming, now) is None
+    # Idle (no charge, no grid assist) -> heater isn't expected to run
+    idle = [{'ts': now - 2000 + i * 650, 'temps': [0.0, 0.5], 'current': 0.0} for i in range(4)]
+    assert bms.heater_stalled(idle, now) is None
+    # Above 1 C -> not in critical zone
+    mild = [{'ts': now - 2000 + i * 650, 'temps': [1.5, 2.0], 'current': 5.0} for i in range(4)]
+    assert bms.heater_stalled(mild, now) is None

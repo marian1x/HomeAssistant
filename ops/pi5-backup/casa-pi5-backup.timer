@@ -1,0 +1,10 @@
+[Unit]
+Description=Daily backup timer for Casa Salavat Pi5 state
+
+[Timer]
+OnCalendar=*-*-* 04:15:00
+RandomizedDelaySec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

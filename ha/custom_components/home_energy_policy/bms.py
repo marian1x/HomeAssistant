@@ -185,3 +185,31 @@ def heater_phase(cell_temp, charge_floor=2, heat_stop=10):
     if cell_temp < heat_stop:
         return 'incalzire in timpul incarcarii'
     return 'cald, incalzire oprita'
+
+
+def heater_stalled(samples, now_ts, min_temp_c=1.0, window_s=2100, min_rise_c=0.3, min_samples=4):
+    """Pure watchdog: returns a diagnostic string when cells stay below `min_temp_c` for at least
+    `window_s` seconds while charging/grid-assist is present without warming by `min_rise_c`."""
+    recent = [s for s in samples if isinstance(s, dict) and isinstance(s.get('ts'), (int, float)) and now_ts - s['ts'] <= window_s]
+    if len(recent) < min_samples:
+        return None
+    recent.sort(key=lambda s: s['ts'])
+    if recent[-1]['ts'] - recent[0]['ts'] < window_s * 0.8:
+        return None
+    mins = []
+    for s in recent:
+        temps = [t for t in (s.get('temps') or []) if isinstance(t, (int, float))]
+        if not temps:
+            return None
+        t_min = min(temps)
+        if t_min >= min_temp_c:
+            return None
+        cur = s.get('current')
+        charging = (isinstance(cur, (int, float)) and cur > 0.5) or bool(s.get('grid_assist'))
+        if not charging:
+            return None
+        mins.append(t_min)
+    rise = mins[-1] - mins[0]
+    if rise < min_rise_c:
+        return f'Celula minima a ramas la {mins[-1]:.1f} °C ({rise:+.1f} °C in {int((recent[-1]["ts"] - recent[0]["ts"]) / 60)} min) cu incarcare activa.'
+    return None

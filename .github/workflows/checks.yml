@@ -1,0 +1,46 @@
+name: Web and Backend Checks
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'server/**'
+      - 'src/**'
+      - 'ha/**'
+      - 'tests/**'
+      - 'package.json'
+      - 'package-lock.json'
+  pull_request:
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install frontend dependencies and build
+        run: |
+          npm ci
+          npm run build
+
+      - name: Node unit and contract tests
+        run: |
+          node tests/model.mjs
+          node tests/energy-flow.mjs
+          node tests/brief.mjs
+          node tests/model-contract.mjs
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Python backend and HA policy tests
+        run: |
+          pip install -r requirements.lock pytest
+          python -m pytest tests -q

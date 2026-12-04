@@ -119,3 +119,17 @@ only runs when solar/grid is pushing charge; a cold pre-dawn pack with no charge
 not heat. No user-settable heater threshold is needed or exposed; the dealer/installer
 password is not in the manual and is not needed for this. Manual saved at the owner's
 `Desktop/bt_logs/UNIV-16kWh-WP-User-Manual.pdf`.
+
+## Hardening & native HA sensors (2026-12-05)
+
+- `bms_ble.py` uses SQLite `WAL` mode, computes `heater_phase` from pack cell temperatures even
+  if the controller (`ctrl`) read times out, stores `mos_temp`, `ambient_temp`, and `grid_assist`
+  in `samples`, and archives full raw pack+controller frames in `raw_snapshots` (14-day retention,
+  hourly or every 15 min when min cell temp < 2 °C).
+- Heater watchdog (`bms.heater_stalled`): raises a deduplicated HA `persistent_notification`
+  (`home_energy_policy_bms_heater`, 6h cooldown) and sets `heater_warning` if the coldest cell
+  stays <= 1 °C and fails to warm by >= 0.3 °C over 35 min while charging/grid-assist is active.
+- Native read-only HA sensors exposed by `sensor.py`:
+  `sensor.home_energy_battery_min_cell_temperature`,
+  `sensor.home_energy_battery_cell_spread`, and
+  `sensor.home_energy_battery_mos_temperature`.

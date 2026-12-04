@@ -199,7 +199,9 @@ function App() {
     [users, setUsers] = useState<any[]>([]),
     [palette, setPalette] = useState(false),
     [layout, setLayout] = useState<Layout>(EMPTY),
-    [arrangeInventory, setArrangeInventory] = useState(false);
+    [arrangeInventory, setArrangeInventory] = useState(false),
+    [updateAvailable, setUpdateAvailable] = useState(false);
+  const initialBuild = React.useRef<string>("");
   const userId = data?.user?.id || "";
   const layoutKey = "casa-layout:" + userId;
   const layoutTimer = React.useRef<number>(0);
@@ -277,10 +279,13 @@ function App() {
         if (!r.ok) throw Error("Conectarea la HA nu este disponibila.");
         const initial = await r.json();
         if (!alive) return;
+        if (initial.build) initialBuild.current = initial.build;
         setData(initial);
+        let authProbe = 0;
         source = new EventSource(BASE + "api/events");
         source.onmessage = (e) => {
           if (!alive) return;
+          if (authProbe) { clearTimeout(authProbe); authProbe = 0; }
           const packet = JSON.parse(e.data);
           if (packet.type === "delta")
             setData((previous) => {
@@ -297,10 +302,29 @@ function App() {
                 last_update: packet.last_update,
               };
             });
-          else setData(packet);
+          else {
+            if (packet.build && initialBuild.current && packet.build !== initialBuild.current)
+              setUpdateAvailable(true);
+            else if (packet.build && !initialBuild.current)
+              initialBuild.current = packet.build;
+            setData(packet);
+          }
         };
         source.onerror = () => {
-          if (alive) setData((d) => (d ? { ...d, connected: false } : null));
+          if (!alive) return;
+          setData((d) => (d ? { ...d, connected: false } : null));
+          if (!authProbe) {
+            authProbe = window.setTimeout(() => {
+              authProbe = 0;
+              fetch(BASE + "api/session").then((res) => {
+                if (alive && res.status === 401) {
+                  source?.close();
+                  setData(null);
+                  setNotice("Sesiunea a expirat. Conecteaza-te din nou.");
+                }
+              }).catch(() => {});
+            }, 2000);
+          }
         };
       })
       .catch((e) => setNotice(e.message))
@@ -1488,10 +1512,28 @@ function App() {
             {loginButton}
           </div>
         )}
+        {updateAvailable && (
+          <div className="auth-band update-band" role="status">
+            <RefreshCw size={18} />
+            <span>Este disponibila o versiune noua a aplicatiei.</span>
+            <button className="button primary" onClick={() => location.reload()}>Reincarca</button>
+          </div>
+        )}
         {data && !data.connected && (
           <div className="offline-band">
             <WifiOff size={18} />
             Conexiunea cu HA este intrerupta. Comenzile sunt blocate.
+          </div>
+        )}
+        {data && data.connected && (paused || data.states["sensor.home_energy_policy_status"]?.attributes.last_error || data.states["sensor.home_energy_policy_status"]?.state === "Eroare, control suspendat") && (
+          <div className="offline-band alert-band" role="status">
+            <ShieldAlert size={18} />
+            <span>
+              {paused
+                ? "Pauza globala a automatizarilor este activa. Controlul manual ramane disponibil."
+                : "Politica Energie raporteaza o eroare: " + (data.states["sensor.home_energy_policy_status"]?.attributes.last_error || "control suspendat") + "."}
+            </span>
+            {tab !== "policy" && <button className="text-button" onClick={() => navigate("policy")}>Deschide Politica</button>}
           </div>
         )}
         {tab === "overview" ? (
