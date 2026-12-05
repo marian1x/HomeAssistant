@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Map
 import androidx.compose.material.icons.rounded.PowerSettingsNew
+import androidx.compose.material.icons.rounded.Radio
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Shield
@@ -79,6 +80,8 @@ import ro.salavat.casa.data.Repository
 import ro.salavat.casa.data.Snapshot
 import ro.salavat.casa.data.TeslaLog
 import ro.salavat.casa.data.fmt
+import ro.salavat.casa.data.optDoubleOrNull
+import ro.salavat.casa.data.optStringOrNull
 import ro.salavat.casa.data.stateLabel
 import ro.salavat.casa.ui.Commands
 import ro.salavat.casa.ui.LocalCommands
@@ -89,7 +92,9 @@ import ro.salavat.casa.ui.components.KeyValue
 import ro.salavat.casa.ui.components.Page
 import ro.salavat.casa.ui.components.Ring
 import ro.salavat.casa.ui.components.SectionTitle
+import ro.salavat.casa.ui.components.ShareBar
 import ro.salavat.casa.ui.components.Tile
+import ro.salavat.casa.ui.devices.PendingConfirmBadge
 import ro.salavat.casa.ui.devices.Pill
 import ro.salavat.casa.ui.theme.Energy
 import ro.salavat.casa.ui.theme.Numeric
@@ -188,6 +193,7 @@ private fun Now(s: Snapshot) {
         Controls(s)
         LimitCard(s)
     } else Text("Comenzile Tesla necesită rolul Control.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    s.states["sensor.home_energy_policy_status"]?.attrs?.optJSONObject("telemetry")?.let { TelemetryCard(it) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp), maxItemsInEachRow = 2) {
         val m = Modifier.weight(1f)
         Tile("Interior", s.car("sensor", "temperature_inside")?.number?.let { "${fmt(it)} °C" } ?: "--", Energy.grid, m)
@@ -217,9 +223,14 @@ private fun Controls(s: Snapshot) {
     val climate = s.carAll("climate").firstOrNull()
     val doors = s.car("lock", "doors")
     val sentry = s.car("switch", "sentry_mode")
+    val awaitingCar = c.awaiting.values.filter { it.entityId.contains("${CAR}_") }
     GlassCard {
         Text("Comenzi", style = MaterialTheme.typography.titleMedium)
         Text("Fiecare comandă se confirmă și apare în jurnal. Poate trezi mașina.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        awaitingCar.forEach { waiting ->
+            Spacer(Modifier.height(6.dp))
+            PendingConfirmBadge(waiting)
+        }
         Spacer(Modifier.height(10.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             charger?.let { e ->
@@ -403,6 +414,63 @@ private fun LimitCard(s: Snapshot) {
     }
 }
 
+private fun usd(v: Double): String = "$" + fmt(v, 2)
+
+private fun telemetryAgo(epochSec: Long?): String? {
+    if (epochSec == null || epochSec <= 0L) return null
+    val d = (System.currentTimeMillis() / 1000L - epochSec).coerceAtLeast(0L)
+    return when {
+        d < 90L -> "acum $d s"
+        d < 5400L -> "acum ${d / 60} min"
+        else -> stamp("d MMM HH:mm", epochSec)
+    }
+}
+
+/** Live Fleet Telemetry card (attributes of sensor.home_energy_policy_status kept live in SSE). */
+@Composable
+private fun TelemetryCard(t: org.json.JSONObject) {
+    val live = t.optBoolean("live")
+    val stopped = t.optJSONObject("stopped") != null
+    val statusText = t.optStringOrNull("status") ?: ""
+    val (pillLabel, pillColor) = when {
+        stopped -> "Oprită (buget)" to MaterialTheme.colorScheme.error
+        live -> "Live" to Energy.load
+        statusText == "MQTT neconfigurat in HA" -> "Neconfigurată" to MaterialTheme.colorScheme.onSurfaceVariant
+        else -> "În așteptare" to Energy.solar
+    }
+    val costMonth = t.optDoubleOrNull("cost_month_usd") ?: 0.0
+    val allowed = (t.optDoubleOrNull("stream_allowed_usd") ?: 0.0).coerceAtLeast(0.01)
+    val used = (costMonth / allowed).toFloat().coerceIn(0f, 1f)
+    val lastMsg = t.optDoubleOrNull("last_message")?.toLong()
+    val summary = when {
+        live -> "Mașina trimite date acum"
+        stopped -> "Oprită automat pentru a rămâne în buget; citirile fără trezire continuă"
+        else -> statusText.ifBlank { "În așteptare" }
+    } + (telemetryAgo(lastMsg)?.let { " · ultimul semnal $it" } ?: "")
+    GlassCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.Radio, null, tint = Energy.tesla, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Fleet Telemetry", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Pill(pillLabel, pillColor)
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Spacer(Modifier.height(8.dp))
+        ShareBar(used, if (used > 0.8f) MaterialTheme.colorScheme.error else Energy.tesla)
+        Spacer(Modifier.height(8.dp))
+        KeyValue("Streaming lună", "${usd(costMonth)} / ${usd(allowed)}")
+        t.optDoubleOrNull("api_month_usd")?.let { KeyValue("Citiri și comenzi", usd(it)) }
+        KeyValue("Semnale azi / lună", "${fmt(t.optDoubleOrNull("signals_day") ?: 0.0, 0)} / ${fmt(t.optDoubleOrNull("signals_month") ?: 0.0, 0)}")
+        if (t.optBoolean("trial")) KeyValue("Primele 2 săptămâni", "oprire automată peste $2")
+        Text(
+            "Totul rămâne în creditul lunar Tesla de $10; rezerva pentru încărcare și citiri e păstrată.",
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
 // ------------------------------- Journal -------------------------------
 
 @Composable
@@ -535,7 +603,7 @@ private fun Stats(log: TeslaLog, days: Int) {
             }.getOrDefault("")
             Row(Modifier.padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(label, Modifier.width(64.dp), style = MaterialTheme.typography.labelMedium)
-                Box(Modifier.weight(1f)) { ro.salavat.casa.ui.components.ShareBar((value / max).toFloat(), Energy.tesla) }
+                Box(Modifier.weight(1f)) { ShareBar((value / max).toFloat(), Energy.tesla) }
                 Text(" ${fmt(value, 0)} km", style = MaterialTheme.typography.labelMedium.merge(Numeric))
             }
         }

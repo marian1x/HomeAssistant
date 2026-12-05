@@ -33,12 +33,10 @@ import androidx.compose.ui.unit.dp
 import ro.salavat.casa.data.Snapshot
 import ro.salavat.casa.data.buildDevices
 import ro.salavat.casa.data.deviceReading
+import ro.salavat.casa.data.normalizeSearch
 import ro.salavat.casa.ui.devices.icon
-import java.text.Normalizer
 
 private data class Hit(val title: String, val subtitle: String, val icon: ImageVector, val keywords: String, val go: (Nav) -> Unit)
-
-private fun plain(s: String) = Normalizer.normalize(s.lowercase(), Normalizer.Form.NFD).replace(Regex("\\p{M}"), "")
 
 /** Quick jump (the web's Ctrl+K palette): pages, energy details and every device, diacritics-insensitive. */
 @Composable
@@ -62,8 +60,8 @@ fun SearchDialog(s: Snapshot, onDismiss: () -> Unit) {
             Hit(d.name, "${d.area} · ${deviceReading(d)}", icon(d), "${d.area} ${d.manufacturer} ${d.floor}") { it.open(d.id) }
         }
     }
-    val q = plain(query.trim())
-    val shown = if (q.isEmpty()) hits.take(10) else hits.filter { plain(it.title + " " + it.keywords).contains(q) }.take(30)
+    val q = normalizeSearch(query.trim())
+    val shown = if (q.isEmpty()) hits.take(10) else hits.filter { normalizeSearch(it.title + " " + it.keywords).contains(q) }.take(30)
     AlertDialog(
         onDismissRequest = onDismiss,
         title = {

@@ -65,11 +65,17 @@ fun reducedMotion(): Boolean {
  * A static frame is drawn when the system asks for reduced motion.
  */
 @Composable
-fun AuroraBackground(mix: EnergyMix, modifier: Modifier = Modifier, content: @Composable BoxScope.() -> Unit) {
+fun AuroraBackground(
+    mix: EnergyMix,
+    modifier: Modifier = Modifier,
+    staticBackground: Boolean = false,
+    content: @Composable BoxScope.() -> Unit,
+) {
     val dark = LocalDark.current
-    val still = reducedMotion()
+    val still = staticBackground || reducedMotion()
     // States are read only inside the draw phase: the drift never recomposes the UI.
-    val drift = rememberInfiniteTransition(label = "aurora").animateFloat(
+    // When static background or reduced motion is active, skip the infinite transition to save battery.
+    val drift = if (still) null else rememberInfiniteTransition(label = "aurora").animateFloat(
         0f, (2 * Math.PI).toFloat(),
         infiniteRepeatable(tween(38_000, easing = LinearEasing), RepeatMode.Restart),
         label = "t",
@@ -102,7 +108,7 @@ fun AuroraBackground(mix: EnergyMix, modifier: Modifier = Modifier, content: @Co
                 )
                 onDrawBehind {
                     drawRect(base)
-                    val t = if (still) 0.8f else drift.value
+                    val t = drift?.value ?: 0.8f
                     for (b in blobs) {
                         translate(w * (b.cx + 0.12f * cos(t + b.phase)), h * (b.cy + 0.08f * sin(t * 1.3f + b.phase))) {
                             drawCircle(b.brush, b.radius, Offset.Zero)

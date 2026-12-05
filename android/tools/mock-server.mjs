@@ -119,8 +119,8 @@ createServer(async (req, res) => {
   if (p === '/casa/api/v1/energy-policy' && req.method === 'GET') return policy ? json(res, 200, policy) : json(res, 503, {error: 'Fara fixture de politica.'});
   if (p === '/casa/api/v1/energy-profiles' && req.method === 'GET') return json(res, 200, {profiles, active});
   if (p === '/casa/api/layout' && req.method === 'GET') return json(res, 200, {...layout, usage: {}, usage_days: 30});
-  if (p === '/casa/api/battery/bms') return json(res, 200, {available: true, status: 'Citire reusita', latest: {ts: Date.now() / 1000 - 120, heater_phase: 'oprita',
-    pack: {cells: Array.from({length: 16}, (_, i) => 3.30 + (i % 5) * 0.003), cell_temps: [11.5, 12.1], cell_min: 3.300, cell_max: 3.312, cell_spread_mv: 12, soh: 99, cycles: 41, mos_temp: 14}}, history: []});
+  if (p === '/casa/api/battery/bms') return json(res, 200, {available: true, status: 'Citire reusita', heater_warning: null, latest: {ts: Date.now() / 1000 - 120, heater_phase: 'oprita',
+    pack: {cells: Array.from({length: 16}, (_, i) => 3.30 + (i % 5) * 0.003), cell_temps: [11.5, 12.1], cell_min: 3.300, cell_max: 3.312, cell_spread_mv: 12, soh: 99, cycles: 41, mos_temp: 14, ambient_temp: 11.2}}, history: []});
   if (p === '/casa/api/battery/history') return json(res, 200, {points: Array.from({length: 96}, (_, i) => ({time: Date.now() - (96 - i) * 900e3, soc: 40 + 40 * Math.sin(i / 30), temp: 10 + i / 20, power: -1500 * Math.sin(i / 15)}))});
   if (p === '/casa/api/tesla/log') {
     const day = 86400, now = Date.now() / 1000;
@@ -154,12 +154,17 @@ createServer(async (req, res) => {
       setTimeout(() => {
         if (b.action === 'turn_on' || b.action === 'turn_off') st.state = b.action === 'turn_on' ? 'on' : 'off';
         if (b.action === 'set_temperature') st.attributes.temperature = b.value;
-        if (b.action === 'set_hvac_mode') st.state = b.value;
+        if (b.action === 'set_hvac_mode' || b.action === 'set_operation_mode') st.state = b.value;
+        if (b.action === 'set_fan_mode') st.attributes.fan_mode = b.value;
         if (b.action === 'set_brightness') { st.state = 'on'; st.attributes.brightness = Math.round(b.value * 2.55); }
+        if (b.action === 'set_volume') st.attributes.volume_level = Number(b.value) / 100;
+        if (b.action === 'set_mute') st.attributes.is_volume_muted = b.value === 'on';
         if (b.action === 'lock' || b.action === 'unlock') st.state = b.action === 'lock' ? 'locked' : 'unlocked';
         if (b.action === 'open_cover' || b.action === 'close_cover') st.state = b.action === 'open_cover' ? 'open' : 'closed';
         if (b.action === 'set_value') st.state = String(b.value);
         if (b.action === 'select_option') st.state = b.value;
+        if (b.action === 'set_preset_mode') st.attributes.preset_mode = b.value;
+        if (b.action === 'media_play' || b.action === 'media_pause') st.state = b.action === 'media_play' ? 'playing' : 'paused';
         push({type: 'delta', connected: true, last_update: Date.now() / 1000, states: {[st.entity_id]: st}});
       }, 700);
     }

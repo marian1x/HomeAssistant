@@ -72,6 +72,7 @@ import ro.salavat.casa.data.PolicyField
 import ro.salavat.casa.data.Repository
 import ro.salavat.casa.data.Snapshot
 import ro.salavat.casa.data.fmt
+import ro.salavat.casa.data.optStringOrNull
 import ro.salavat.casa.ui.LocalCommands
 import ro.salavat.casa.ui.components.GlassCard
 import ro.salavat.casa.ui.components.KeyValue
@@ -139,6 +140,10 @@ fun PolicyScreen(s: Snapshot, repo: Repository, padding: PaddingValues, onBack: 
             KeyValue("Prognoză rămasă azi", status.num("forecast_remaining_kwh")?.let { "${fmt(it)} kWh" })
         }
 
+        status.optJSONObject("cold_charge")?.takeIf { it.optBoolean("enabled") }?.let { cc ->
+            ColdChargeCard(cc, policy)
+        }
+
         ProfilesCard(s, policy)
 
         SectionTitle("Aparate controlate")
@@ -186,6 +191,67 @@ fun PolicyScreen(s: Snapshot, repo: Repository, padding: PaddingValues, onBack: 
 
         if (policy != null) PolicyEditor(s, policy, POLICY_GROUPS.keys.toList(), title = "Parametri de funcționare")
         else if (result == null) CircularProgressIndicator()
+    }
+}
+
+/** Label for cold_charge.temp_source (matches web EnergyPolicy.tsx). */
+fun coldChargeTempSourceLabel(source: String?): String = when (source) {
+    "ble_min" -> "Celulă min BLE"
+    else -> "Baterie (Deye)"
+}
+
+@Composable
+private fun ColdChargeCard(cc: JSONObject, policy: Policy?) {
+    val active = cc.optBoolean("active")
+    val pendingOff = cc.optBoolean("pending_off")
+    val source = coldChargeTempSourceLabel(cc.optStringOrNull("temp_source"))
+    val gridSwitch = cc.optStringOrNull("grid_charge_switch")
+    val reason = cc.optStringOrNull("reason")
+    GlassCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Rounded.AcUnit, null, tint = Energy.grid, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("Încălzire din rețea", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            Pill(
+                text = when {
+                    pendingOff -> "Așteaptă oprire"
+                    active -> "Injecție activă"
+                    else -> "În așteptare"
+                },
+                color = when {
+                    pendingOff -> Energy.solar
+                    active -> Energy.grid
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        KeyValue(source, cc.num("battery_temp")?.let { "${fmt(it)} °C" })
+        policy?.config?.num("cold_charge_temp_c")?.let { KeyValue("Pornește sub", "${fmt(it)} °C") }
+        policy?.config?.num("cold_charge_recover_c")?.let { KeyValue("Oprește la", "${fmt(it)} °C") }
+        policy?.config?.num("cold_charge_hours_before_sunrise")?.let { KeyValue("Fereastră", "${fmt(it, 0)} h înainte de răsărit") }
+        gridSwitch?.let {
+            KeyValue(
+                "Comutator rețea",
+                when (it) {
+                    "on" -> "Pornit (on)"
+                    "off" -> "Oprit (off)"
+                    else -> it
+                },
+            )
+        }
+        if (pendingOff) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Așteaptă reîncercarea opririi comutatorului de încărcare din rețea.",
+                style = MaterialTheme.typography.bodySmall,
+                color = Energy.solar,
+            )
+        }
+        reason?.let {
+            Spacer(Modifier.height(4.dp))
+            Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

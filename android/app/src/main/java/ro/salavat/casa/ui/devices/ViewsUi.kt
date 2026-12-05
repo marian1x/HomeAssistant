@@ -49,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import ro.salavat.casa.data.Device
 import ro.salavat.casa.data.ViewDef
+import ro.salavat.casa.data.normalizeSearch
 import ro.salavat.casa.ui.LocalCommands
 
 val VIEW_ICONS: List<Pair<String, ImageVector>> = listOf(
@@ -81,7 +82,7 @@ fun ViewEditor(view: ViewDef?, devices: List<Device>, views: List<ViewDef>, onDo
     var icon by remember { mutableStateOf(view?.icon ?: "star") }
     val items = remember { mutableStateListOf<String>().apply { addAll(view?.items ?: emptyList()) } }
     var query by remember { mutableStateOf("") }
-    val q = query.trim().lowercase()
+    val q = normalizeSearch(query.trim())
     AlertDialog(
         onDismissRequest = onDone,
         title = { Text(if (view == null) "Vedere nouă" else "Editează vederea") },
@@ -93,7 +94,7 @@ fun ViewEditor(view: ViewDef?, devices: List<Device>, views: List<ViewDef>, onDo
                 }
                 OutlinedTextField(query, { query = it }, label = { Text("Caută dispozitive") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Text("${items.size} dispozitive alese", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                devices.filter { q.isEmpty() || it.name.lowercase().contains(q) || it.area.lowercase().contains(q) }.forEach { d ->
+                devices.filter { q.isEmpty() || normalizeSearch("${it.name} ${it.area}").contains(q) }.forEach { d ->
                     Row(Modifier.fillMaxWidth().clickable { if (d.id in items) items.remove(d.id) else items.add(d.id) }, verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(d.id in items, { on -> if (on) items.add(d.id) else items.remove(d.id) })
                         Column(Modifier.weight(1f)) {

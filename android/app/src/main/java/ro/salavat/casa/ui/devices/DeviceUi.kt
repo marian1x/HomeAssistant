@@ -25,7 +25,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Air
-import androidx.compose.material.icons.rounded.DeviceThermostat
 import androidx.compose.material.icons.rounded.ElectricCar
 import androidx.compose.material.icons.rounded.Lightbulb
 import androidx.compose.material.icons.rounded.Pause
@@ -37,8 +36,6 @@ import androidx.compose.material.icons.rounded.Sensors
 import androidx.compose.material.icons.rounded.Speaker
 import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.StarBorder
-import androidx.compose.material3.IconButton
-import ro.salavat.casa.data.Layout
 import androidx.compose.material.icons.rounded.WaterDrop
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -47,6 +44,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Slider
@@ -70,19 +68,25 @@ import androidx.compose.ui.unit.dp
 import ro.salavat.casa.data.Category
 import ro.salavat.casa.data.Device
 import ro.salavat.casa.data.EntityState
+import ro.salavat.casa.data.Snapshot
 import ro.salavat.casa.data.User
 import ro.salavat.casa.data.category
 import ro.salavat.casa.data.controllable
 import ro.salavat.casa.data.deviceReading
 import ro.salavat.casa.data.directToggle
 import ro.salavat.casa.data.fmt
+import ro.salavat.casa.data.isDeviceWorking
 import ro.salavat.casa.data.stateLabel
 import ro.salavat.casa.ui.Commands
 import ro.salavat.casa.ui.LocalCommands
+import ro.salavat.casa.ui.PendingConfirm
 import ro.salavat.casa.ui.components.GlassCard
 import ro.salavat.casa.ui.theme.Energy
 import ro.salavat.casa.ui.theme.Numeric
+import kotlin.math.abs
 import kotlin.math.roundToInt
+
+private val BRIGHTNESS_PRESETS = listOf(25, 60, 100)
 
 fun icon(d: Device): ImageVector = when {
     d.kind in setOf("door", "window", "smoke", "binary_sensor") -> Icons.Rounded.Sensors
@@ -105,8 +109,11 @@ fun accent(d: Device): Color = when (category(d)) {
     Category.POWER -> Energy.load
 }
 
-private fun isOn(st: EntityState) = st.state !in setOf("off", "unavailable", "unknown", "idle", "standby", "paused")
 private fun toggles(d: Device) = d.primary.domain in setOf("light", "switch", "fan")
+
+/** Returns any pending confirmation waiting on this device's primary or auxiliary entities. */
+fun pendingFor(d: Device, commands: Commands): PendingConfirm? =
+    commands.awaiting[d.primary.id] ?: d.entries.firstNotNullOfOrNull { commands.awaiting[it.id] }
 
 /** Tap action: lights toggle directly; other switches confirm; rich devices open the sheet. */
 fun tap(d: Device, user: User?, commands: Commands, openSheet: () -> Unit) {
@@ -118,20 +125,40 @@ fun tap(d: Device, user: User?, commands: Commands, openSheet: () -> Unit) {
 
 private fun toggle(d: Device, commands: Commands) {
     val action = if (d.primary.state == "on") "turn_off" else "turn_on"
-    if (directToggle(d)) commands.direct(d.primary.id, action)
+    if (directToggle(d)) commands.direct(d.primary.id, action, deviceName = d.name)
     else commands.confirm(
         d.primary.id, action, null,
         if (action == "turn_on") "Pornești ${d.name}?" else "Oprești ${d.name}?",
         "Comanda se trimite către Home Assistant. Starea se schimbă când aparatul o confirmă.",
+        deviceName = d.name,
     )
+}
+
+@Composable
+fun PendingConfirmBadge(waiting: PendingConfirm, modifier: Modifier = Modifier) {
+    Row(
+        modifier = modifier,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        CircularProgressIndicator(Modifier.size(11.dp), strokeWidth = 1.6.dp, color = Energy.solar)
+        Text(
+            "Aștept confirmarea aparatului (${waiting.summary})…",
+            style = MaterialTheme.typography.labelSmall,
+            color = Energy.solar,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun DeviceTile(d: Device, user: User?, onOpen: () -> Unit, modifier: Modifier = Modifier) {
     val commands = LocalCommands.current
-    val on = d.primary.valid && isOn(d.primary) && !d.pending
+    val on = isDeviceWorking(d)
     val busy = d.primary.id in commands.busy
+    val waiting = pendingFor(d, commands)
     val color = accent(d)
     val bg by animateColorAsState(if (on) color.copy(alpha = 0.22f) else MaterialTheme.colorScheme.surface, label = "bg")
     GlassCard(
@@ -158,69 +185,103 @@ fun DeviceTile(d: Device, user: User?, onOpen: () -> Unit, modifier: Modifier = 
             color = if (on) color else MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
         )
         Text(d.area, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f), maxLines = 1)
+        if (waiting != null) {
+            Spacer(Modifier.height(6.dp))
+            PendingConfirmBadge(waiting)
+        }
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun DeviceSheet(d: Device, user: User?, layout: Layout, onDismiss: () -> Unit) {
+fun DeviceSheet(d: Device, snapshot: Snapshot, onDismiss: () -> Unit) {
     val commands = LocalCommands.current
-    val favorite = d.id in layout.favorites
-    val canControl = user?.canControl == true && controllable(d) && d.primary.valid
+    val user = snapshot.user
+    val layout = snapshot.layout
+    // Always read live entity states directly from snapshot.states[entityId] so cloud confirmations update live.
+    val livePrimary = snapshot.states[d.primary.id] ?: d.primary
+    val liveEntries = d.entries.map { snapshot.states[it.id] ?: it }
+    val live = d.copy(primary = livePrimary, entries = liveEntries)
+    val favorite = live.id in layout.favorites
+    val canControl = user?.canControl == true && controllable(live) && live.primary.valid
+    val waiting = pendingFor(live, commands)
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp).navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(52.dp).background(accent(d).copy(alpha = 0.18f), CircleShape), contentAlignment = Alignment.Center) {
-                    Icon(icon(d), null, tint = accent(d))
+                Box(Modifier.size(52.dp).background(accent(live).copy(alpha = 0.18f), CircleShape), contentAlignment = Alignment.Center) {
+                    Icon(icon(live), null, tint = accent(live))
                 }
                 Spacer(Modifier.width(14.dp))
                 Column(Modifier.weight(1f)) {
-                    Text(d.name, style = MaterialTheme.typography.titleLarge)
-                    Text(listOf(d.area, d.manufacturer).filter { it.isNotBlank() }.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+                    Text(live.name, style = MaterialTheme.typography.titleLarge)
+                    Text(listOf(live.area, live.manufacturer).filter { it.isNotBlank() }.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
                 IconButton(onClick = {
-                    commands.layout { l -> l.copy(favorites = if (favorite) l.favorites - d.id else (l.favorites + d.id).take(100)) }
+                    commands.layout { l -> l.copy(favorites = if (favorite) l.favorites - live.id else (l.favorites + live.id).take(100)) }
                 }) {
-                    Icon(if (favorite) Icons.Rounded.Star else Icons.Rounded.StarBorder, if (favorite) "Scoate din favorite" else "Adaugă la favorite",
-                        tint = if (favorite) Energy.solar else MaterialTheme.colorScheme.onSurfaceVariant)
+                    Icon(
+                        if (favorite) Icons.Rounded.Star else Icons.Rounded.StarBorder,
+                        if (favorite) "Scoate din favorite" else "Adaugă la favorite",
+                        tint = if (favorite) Energy.solar else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
                 }
             }
             if (layout.views.isNotEmpty()) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 layout.views.forEach { v ->
-                    val inside = d.id in v.items
+                    val inside = live.id in v.items
                     FilterChip(inside, {
-                        commands.layout { l -> l.copy(views = l.views.map { if (it.id == v.id) it.copy(items = if (inside) it.items - d.id else it.items + d.id) else it }) }
+                        commands.layout { l -> l.copy(views = l.views.map { if (it.id == v.id) it.copy(items = if (inside) it.items - live.id else it.items + live.id) else it }) }
                     }, label = { Text(v.name) }, leadingIcon = { Icon(viewIcon(v.icon), null, Modifier.size(16.dp)) })
                 }
             }
-            Text(deviceReading(d), style = MaterialTheme.typography.headlineSmall.merge(Numeric), color = accent(d))
-            d.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            Text(deviceReading(live), style = MaterialTheme.typography.headlineSmall.merge(Numeric), color = accent(live))
+            if (waiting != null) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = Energy.solar.copy(alpha = 0.14f),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp, color = Energy.solar)
+                        Text(
+                            "Aștept confirmarea aparatului (${waiting.summary})…",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = Energy.solar,
+                        )
+                    }
+                }
+            }
+            live.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             if (user?.canControl != true) Text("Contul tău are acces doar pentru vizualizare.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-            if (canControl) when (d.primary.domain) {
-                "light", "switch", "fan" -> PowerRow(d, commands)
-                "climate" -> ClimateControls(d, commands)
-                "water_heater" -> WaterHeaterControls(d, commands)
-                "media_player" -> MediaControls(d, commands)
+            if (canControl) when (live.primary.domain) {
+                "light", "switch", "fan" -> PowerRow(live, commands)
+                "climate" -> ClimateControls(live, commands)
+                "water_heater" -> WaterHeaterControls(live, commands)
+                "media_player" -> MediaControls(live, commands)
             }
-            if (canControl && d.primary.domain == "light") BrightnessControl(d.primary, commands)
+            if (canControl && live.primary.domain == "light") BrightnessControl(live.primary, live.name, commands)
             // Auxiliary power switch (e.g. boiler supply) shown beside the main control.
-            if (canControl) d.entries.filter { it.id != d.primary.id && it.domain == "switch" && it.valid }.forEach { aux ->
+            if (canControl) live.entries.filter { it.id != live.primary.id && it.domain == "switch" && it.valid }.forEach { aux ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(aux.friendly, Modifier.weight(1f))
                     Switch(checked = aux.state == "on", enabled = aux.id !in commands.busy, onCheckedChange = { on ->
-                        commands.confirm(aux.id, if (on) "turn_on" else "turn_off", null, if (on) "Pornești alimentarea?" else "Oprești alimentarea?", aux.friendly)
+                        commands.confirm(aux.id, if (on) "turn_on" else "turn_off", null, if (on) "Pornești alimentarea?" else "Oprești alimentarea?", aux.friendly, deviceName = aux.friendly)
                     })
                 }
             }
 
-            if (d.entries.isNotEmpty()) {
+            if (live.entries.isNotEmpty()) {
                 HorizontalDivider()
                 Text("Citiri", style = MaterialTheme.typography.titleSmall)
-                d.entries.forEach { e ->
+                live.entries.forEach { e ->
                     Row {
                         Text(e.friendly, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(stateLabel(e), style = MaterialTheme.typography.bodyMedium.merge(Numeric), color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -246,21 +307,39 @@ private fun PowerRow(d: Device, commands: Commands) {
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun BrightnessControl(st: EntityState, commands: Commands) {
+private fun BrightnessControl(st: EntityState, deviceName: String, commands: Commands) {
     val modes = st.attrList("supported_color_modes")
     if (modes.none { it != "onoff" && it != "unknown" }) return
-    val current = st.attrDouble("brightness")?.let { (it / 255.0 * 100).roundToInt().coerceIn(1, 100) } ?: 100
+    val actual = st.attrDouble("brightness")?.let { (it / 255.0 * 100).roundToInt().coerceIn(1, 100) }
+    val current = actual ?: 100
     var draft by remember(st.id, current) { mutableFloatStateOf(current.toFloat()) }
     Text("Luminozitate ${draft.roundToInt()}%", style = MaterialTheme.typography.titleSmall)
     Slider(value = draft, onValueChange = { draft = it }, valueRange = 1f..100f)
-    FilledTonalButton(onClick = { commands.direct(st.id, "set_brightness", draft.roundToInt()) }, enabled = draft.roundToInt() != current) {
-        Text("Aplică")
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.weight(1f)) {
+            BRIGHTNESS_PRESETS.forEach { preset ->
+                FilterChip(
+                    selected = actual != null && abs(actual - preset) <= 3,
+                    enabled = st.id !in commands.busy,
+                    onClick = {
+                        draft = preset.toFloat()
+                        commands.direct(st.id, "set_brightness", preset, deviceName = deviceName)
+                    },
+                    label = { Text("$preset%") },
+                )
+            }
+        }
+        FilledTonalButton(
+            onClick = { commands.direct(st.id, "set_brightness", draft.roundToInt(), deviceName = deviceName) },
+            enabled = draft.roundToInt() != actual && st.id !in commands.busy,
+        ) { Text("Aplică") }
     }
 }
 
 @Composable
-private fun TemperatureStepper(st: EntityState, commands: Commands, title: String) {
+private fun TemperatureStepper(st: EntityState, deviceName: String, commands: Commands, title: String) {
     val min = st.attrDouble("min_temp") ?: 5.0
     val max = st.attrDouble("max_temp") ?: 80.0
     val step = st.attrDouble("target_temp_step") ?: if (st.domain == "water_heater") 1.0 else 0.5
@@ -273,7 +352,7 @@ private fun TemperatureStepper(st: EntityState, commands: Commands, title: Strin
         FilledIconButton(onClick = { draft = (draft + step).coerceAtMost(max) }, enabled = draft < max) { Icon(Icons.Rounded.Add, "Crește") }
         Spacer(Modifier.weight(1f))
         FilledTonalButton(
-            onClick = { commands.confirm(st.id, "set_temperature", draft, "Setezi ${fmt(draft)}°?", "${st.friendly}: de la ${fmt(target)}° la ${fmt(draft)}°.") },
+            onClick = { commands.confirm(st.id, "set_temperature", draft, "Setezi ${fmt(draft)}°?", "${st.friendly}: de la ${fmt(target)}° la ${fmt(draft)}°.", deviceName = deviceName) },
             enabled = draft != target && st.id !in commands.busy,
         ) { Text("Aplică") }
     }
@@ -285,14 +364,14 @@ private val HVAC = mapOf("off" to "Oprit", "heat" to "Încălzire", "cool" to "R
 @Composable
 private fun ClimateControls(d: Device, commands: Commands) {
     val st = d.primary
-    TemperatureStepper(st, commands, "Temperatură țintă")
+    TemperatureStepper(st, d.name, commands, "Temperatură țintă")
     val modes = st.attrList("hvac_modes")
     if (modes.isNotEmpty()) {
         Text("Mod", style = MaterialTheme.typography.titleSmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             modes.forEach { m ->
                 FilterChip(selected = st.state == m, onClick = {
-                    if (st.state != m) commands.confirm(st.id, "set_hvac_mode", m, "Mod ${HVAC[m] ?: m}?", "${d.name} trece în modul ${HVAC[m] ?: m}.")
+                    if (st.state != m) commands.confirm(st.id, "set_hvac_mode", m, "Mod ${HVAC[m] ?: m}?", "${d.name} trece în modul ${HVAC[m] ?: m}.", deviceName = d.name)
                 }, label = { Text(HVAC[m] ?: m) })
             }
         }
@@ -304,7 +383,7 @@ private fun ClimateControls(d: Device, commands: Commands) {
             val current = st.attrs.optString("fan_mode")
             fans.forEach { f ->
                 FilterChip(selected = current == f, onClick = {
-                    if (current != f) commands.confirm(st.id, "set_fan_mode", f, "Ventilator $f?", d.name)
+                    if (current != f) commands.confirm(st.id, "set_fan_mode", f, "Ventilator $f?", d.name, deviceName = d.name)
                 }, label = { Text(f) })
             }
         }
@@ -315,14 +394,14 @@ private fun ClimateControls(d: Device, commands: Commands) {
 @Composable
 private fun WaterHeaterControls(d: Device, commands: Commands) {
     val st = d.primary
-    TemperatureStepper(st, commands, "Temperatură apă")
+    TemperatureStepper(st, d.name, commands, "Temperatură apă")
     val ops = st.attrList("operation_list")
     if (ops.isNotEmpty()) {
         Text("Mod de funcționare", style = MaterialTheme.typography.titleSmall)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             ops.forEach { m ->
                 FilterChip(selected = st.state == m, onClick = {
-                    if (st.state != m) commands.confirm(st.id, "set_operation_mode", m, "Mod $m?", d.name)
+                    if (st.state != m) commands.confirm(st.id, "set_operation_mode", m, "Mod $m?", d.name, deviceName = d.name)
                 }, label = { Text(m) })
             }
         }
@@ -337,11 +416,11 @@ private fun MediaControls(d: Device, commands: Commands) {
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (f and (128 or 256) != 0) FilledTonalButton(onClick = {
             val a = if (on) "turn_off" else "turn_on"
-            commands.confirm(st.id, a, null, if (on) "Oprești ${d.name}?" else "Pornești ${d.name}?", d.name)
+            commands.confirm(st.id, a, null, if (on) "Oprești ${d.name}?" else "Pornești ${d.name}?", d.name, deviceName = d.name)
         }) { Icon(Icons.Rounded.PowerSettingsNew, null); Spacer(Modifier.width(6.dp)); Text(if (on) "Oprește" else "Pornește") }
         if (on && f and (16384 or 1) != 0) FilledTonalButton(onClick = {
             val a = if (st.state == "playing") "media_pause" else "media_play"
-            commands.confirm(st.id, a, null, if (a == "media_pause") "Pauză?" else "Redare?", d.name)
+            commands.confirm(st.id, a, null, if (a == "media_pause") "Pauză?" else "Redare?", d.name, deviceName = d.name)
         }) { Icon(if (st.state == "playing") Icons.Rounded.Pause else Icons.Rounded.PlayArrow, null) }
     }
     if (f and 4 != 0) {
@@ -350,7 +429,7 @@ private fun MediaControls(d: Device, commands: Commands) {
         Text("Volum ${draft.roundToInt()}%", style = MaterialTheme.typography.titleSmall)
         Slider(value = draft, onValueChange = { draft = it }, valueRange = 0f..100f)
         FilledTonalButton(
-            onClick = { commands.confirm(st.id, "set_volume", draft.roundToInt(), "Volum ${draft.roundToInt()}%?", d.name) },
+            onClick = { commands.confirm(st.id, "set_volume", draft.roundToInt(), "Volum ${draft.roundToInt()}%?", d.name, deviceName = d.name) },
             enabled = draft.roundToInt() != current,
         ) { Text("Aplică volumul") }
     }

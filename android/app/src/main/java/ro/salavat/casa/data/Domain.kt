@@ -181,6 +181,7 @@ data class Bms(
     val available: Boolean, val status: String, val at: Long?, val cells: List<Double>, val cellTemps: List<Double>,
     val spreadMv: Double?, val cellMin: Double?, val cellMax: Double?, val soh: Double?, val cycles: Double?,
     val mosTemp: Double?, val heater: String?, val controller: JSONObject?,
+    val ambientTemp: Double? = null, val heaterWarning: String? = null,
 ) {
     companion object {
         fun parse(o: JSONObject): Bms {
@@ -188,10 +189,21 @@ data class Bms(
             val pack = latest?.optJSONObject("pack")
             fun list(k: String) = pack?.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.optDouble(it) } } ?: emptyList()
             return Bms(
-                o.optBoolean("available"), o.optString("status"), latest?.optLong("ts"), list("cells"), list("cell_temps"),
-                pack?.optDoubleOrNull("cell_spread_mv"), pack?.optDoubleOrNull("cell_min"), pack?.optDoubleOrNull("cell_max"),
-                pack?.optDoubleOrNull("soh"), pack?.optDoubleOrNull("cycles"), pack?.optDoubleOrNull("mos_temp"),
-                latest?.optStringOrNull("heater_phase"), latest?.optJSONObject("controller"),
+                available = o.optBoolean("available"),
+                status = o.optString("status"),
+                at = latest?.optLong("ts"),
+                cells = list("cells"),
+                cellTemps = list("cell_temps"),
+                spreadMv = pack?.optDoubleOrNull("cell_spread_mv"),
+                cellMin = pack?.optDoubleOrNull("cell_min"),
+                cellMax = pack?.optDoubleOrNull("cell_max"),
+                soh = pack?.optDoubleOrNull("soh"),
+                cycles = pack?.optDoubleOrNull("cycles"),
+                mosTemp = pack?.optDoubleOrNull("mos_temp"),
+                heater = latest?.optStringOrNull("heater_phase"),
+                controller = latest?.optJSONObject("controller"),
+                ambientTemp = pack?.optDoubleOrNull("ambient_temp"),
+                heaterWarning = o.optStringOrNull("heater_warning"),
             )
         }
     }

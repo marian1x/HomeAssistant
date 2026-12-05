@@ -57,6 +57,7 @@ import ro.salavat.casa.data.deviceReading
 import ro.salavat.casa.data.groupOrder
 import ro.salavat.casa.data.houseFloorOrder
 import ro.salavat.casa.data.move
+import ro.salavat.casa.data.normalizeSearch
 import ro.salavat.casa.ui.LocalCommands
 import ro.salavat.casa.ui.LocalNav
 import ro.salavat.casa.ui.components.GlassCard
@@ -84,11 +85,11 @@ fun DevicesScreen(s: Snapshot, padding: PaddingValues) {
     var grouping by rememberSaveable { mutableStateOf("room") }
     var arranging by rememberSaveable { mutableStateOf(false) }
     val floors = remember(s) { houseFloorOrder(s).filter { f -> all.any { it.floor == f } } }
-    val q = query.trim().lowercase()
+    val q = normalizeSearch(query.trim())
     val shown = all.filter { d ->
         (floor == null || d.floor == floor) &&
             (offline || (d.primary.valid && !d.pending)) &&
-            (q.isEmpty() || d.name.lowercase().contains(q) || d.area.lowercase().contains(q) || d.manufacturer.lowercase().contains(q))
+            (q.isEmpty() || normalizeSearch("${d.name} ${d.area} ${d.manufacturer}").contains(q))
     }
     val groups: List<Pair<String, List<Device>>> = when (grouping) {
         "category" -> groupOrder(layout).mapNotNull { key ->
@@ -160,6 +161,7 @@ fun DevicesScreen(s: Snapshot, padding: PaddingValues) {
             }
             items(list, key = { "d-$title-" + it.id }) { d ->
                 val favorite = d.id in layout.favorites
+                val waiting = pendingFor(d, commands)
                 GlassCard(onClick = if (arranging) null else ({ nav.open(d.id) }), padding = 14.dp) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.size(40.dp).background(accent(d).copy(alpha = 0.16f), CircleShape), contentAlignment = Alignment.Center) {
@@ -181,6 +183,7 @@ fun DevicesScreen(s: Snapshot, padding: PaddingValues) {
                             IconButton(onClick = { step(d, 1) }, enabled = at < ids.lastIndex) { Icon(Icons.Rounded.ArrowDownward, "Mută ${d.name} mai jos") }
                         } else Text(deviceReading(d), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1)
                     }
+                    if (waiting != null) PendingConfirmBadge(waiting, Modifier.padding(top = 6.dp))
                 }
             }
         }

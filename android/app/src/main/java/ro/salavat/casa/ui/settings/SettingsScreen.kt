@@ -58,6 +58,7 @@ fun SettingsScreen(s: Snapshot, repo: Repository, prefs: Prefs, updater: Updater
     val theme by prefs.theme.collectAsState()
     val biometric by prefs.biometric.collectAsState()
     val keepOn by prefs.keepScreenOn.collectAsState()
+    val staticBg by prefs.staticBackground.collectAsState()
     val update by updater.state.collectAsState()
     var confirmAll by remember { mutableStateOf(false) }
     var password by remember { mutableStateOf(false) }
@@ -89,6 +90,7 @@ fun SettingsScreen(s: Snapshot, repo: Repository, prefs: Prefs, updater: Updater
                     SegmentedButton(theme == m, { prefs.setTheme(m) }, SegmentedButtonDefaults.itemShape(i, ThemeMode.entries.size)) { Text(m.label) }
                 }
             }
+            Toggle("Fundal static (economie baterie)", "Oprește animația fundalului pentru consum redus", staticBg, prefs::setStaticBackground)
             Toggle("Deblocare cu amprentă / PIN", "Cere autentificarea telefonului la deschidere", biometric, prefs::setBiometric)
             Toggle("Ecran mereu pornit", "Pentru tableta de perete", keepOn, prefs::setKeepScreenOn)
         }

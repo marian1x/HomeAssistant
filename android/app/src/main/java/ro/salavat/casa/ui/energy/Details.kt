@@ -14,11 +14,15 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,6 +47,7 @@ import ro.salavat.casa.data.Repository
 import ro.salavat.casa.data.Snapshot
 import ro.salavat.casa.data.buildDevices
 import ro.salavat.casa.data.controllable
+import ro.salavat.casa.data.directToggle
 import ro.salavat.casa.data.fmt
 import ro.salavat.casa.data.kw
 import ro.salavat.casa.ui.LocalCommands
@@ -237,7 +242,26 @@ fun BatteryScreen(s: Snapshot, repo: Repository, padding: PaddingValues, onBack:
 private fun BmsCard(b: Bms) {
     GlassCard {
         Text("Celule (Bluetooth direct)", style = MaterialTheme.typography.titleMedium)
+        b.heaterWarning?.let { warning ->
+            Spacer(Modifier.height(8.dp))
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                color = MaterialTheme.colorScheme.errorContainer,
+                contentColor = MaterialTheme.colorScheme.onErrorContainer,
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Icon(Icons.Rounded.Warning, null)
+                    Text(warning, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
         if (!b.available || b.cells.isEmpty()) {
+            Spacer(Modifier.height(6.dp))
             Text(b.status.ifBlank { "Fără citire Bluetooth încă." }, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             return@GlassCard
         }
@@ -262,7 +286,13 @@ private fun BmsCard(b: Bms) {
         KeyValue("Diferență celule", b.spreadMv?.let { "${fmt(it, 0)} mV" })
         KeyValue("Interval", "${fmt(lo, 3)} – ${fmt(hi, 3)} V")
         KeyValue("Temperaturi celule", b.cellTemps.joinToString(" · ") { fmt(it) }.ifBlank { null }?.let { "$it °C" })
-        KeyValue("Placă (MOS)", b.mosTemp?.let { "${fmt(it)} °C" })
+        KeyValue(
+            "Placă (MOS) / ambient",
+            listOfNotNull(
+                b.mosTemp?.let { "MOS ${fmt(it)} °C" },
+                b.ambientTemp?.let { "ambient ${fmt(it)} °C" },
+            ).joinToString(" · ").ifBlank { null },
+        )
         KeyValue("Încălzire", b.heater)
         b.controller?.optString("firmware")?.takeIf { it.isNotBlank() }?.let { KeyValue("Firmware", it) }
         Text("Doar citire: nimic nu se scrie în baterie.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -339,8 +369,8 @@ fun HouseScreen(s: Snapshot, repo: Repository, padding: PaddingValues, onBack: (
                     Text(d.name, Modifier.weight(1f).padding(vertical = 4.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(d.area, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(end = 12.dp))
                     if (s.user?.canControl == true && d.primary.domain in setOf("light", "switch", "fan")) Switch(true, onCheckedChange = {
-                        if (d.primary.domain == "light") commands.direct(d.primary.id, "turn_off")
-                        else commands.confirm(d.primary.id, "turn_off", null, "Oprești ${d.name}?", "Comanda se trimite către Home Assistant.")
+                        if (directToggle(d)) commands.direct(d.primary.id, "turn_off", deviceName = d.name)
+                        else commands.confirm(d.primary.id, "turn_off", null, "Oprești ${d.name}?", "Comanda se trimite către Home Assistant.", deviceName = d.name)
                     }, enabled = d.primary.id !in commands.busy)
                 }
             }

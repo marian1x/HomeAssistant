@@ -2,6 +2,7 @@ package ro.salavat.casa.data
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.Normalizer
 import java.text.NumberFormat
 import java.util.Locale
 
@@ -347,6 +348,16 @@ fun EntityState?.kw(): Double? {
         else -> n
     }
 }
+
+private val DIACRITICS = Regex("\\p{M}+")
+
+/** Strip diacritics for forgiving Romanian search ("lumina" matches "Lumină"). */
+fun normalizeSearch(text: String): String =
+    Normalizer.normalize(text.lowercase(RO), Normalizer.Form.NFD).replace(DIACRITICS, "")
+
+/** True when a controllable device is currently active (lit, heating/cooling, playing, etc.). */
+fun isDeviceWorking(d: Device): Boolean =
+    d.primary.valid && !d.pending && d.primary.state !in setOf("off", "idle", "standby", "paused")
 
 fun JSONArray.objects(): List<JSONObject> = (0 until length()).mapNotNull { optJSONObject(it) }
 fun JSONArray.strings(): List<String> = (0 until length()).map { optString(it) }

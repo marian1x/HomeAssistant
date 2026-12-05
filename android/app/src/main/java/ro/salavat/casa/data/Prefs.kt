@@ -20,9 +20,13 @@ class Prefs(context: Context) {
     private val _keepScreenOn = MutableStateFlow(sp.getBoolean("keep_on", false))
     val keepScreenOn: StateFlow<Boolean> = _keepScreenOn.asStateFlow()
 
+    private val _staticBackground = MutableStateFlow(sp.getBoolean("static_bg", false))
+    val staticBackground: StateFlow<Boolean> = _staticBackground.asStateFlow()
+
     fun setTheme(mode: ThemeMode) { sp.edit().putString("theme", mode.name).apply(); _theme.value = mode }
     fun setBiometric(on: Boolean) { sp.edit().putBoolean("biometric", on).apply(); _biometric.value = on }
     fun setKeepScreenOn(on: Boolean) { sp.edit().putBoolean("keep_on", on).apply(); _keepScreenOn.value = on }
+    fun setStaticBackground(on: Boolean) { sp.edit().putBoolean("static_bg", on).apply(); _staticBackground.value = on }
 
     var lastUpdateCheck: Long
         get() = sp.getLong("update_check", 0)
