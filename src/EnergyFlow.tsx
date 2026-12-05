@@ -5,7 +5,25 @@ import { energyFlow } from './energy-flow';
 import { Num } from './motion';
 
 const icons:Record<string,any>={solar:Sun,grid:Plug,battery:Battery,house:House,inverter:Zap,tesla:Car,boiler:Flame,ac:Wind,other:Plug};
-export default function EnergyFlow({data,devices,navigate}:{data:Snapshot|null;devices:Device[];navigate:(view:string)=>void}) {
+
+function MiniSpark({ points, field, color }: { points?: any[]; field: 'solar' | 'load' | 'grid' | 'battery'; color: string }) {
+  if (!points || points.length < 4) return null;
+  const recent = points.slice(-36).map(p => p?.[field]).filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+  if (recent.length < 4) return null;
+  const lo = Math.min(...recent), hi = Math.max(...recent), span = Math.max(0.05, hi - lo);
+  const w = 120, h = 22;
+  const coords = recent.map((v, i) => `${(i / (recent.length - 1)) * w},${(h - 2) - ((v - lo) / span) * (h - 4)}`);
+  const line = 'M' + coords.join(' L');
+  const fill = `${line} L${w},${h} L0,${h} Z`;
+  return (
+    <svg className="mini-spark" viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" aria-hidden="true">
+      <path d={fill} fill={color} fillOpacity="0.14" />
+      <path d={line} fill="none" stroke={color} strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+export default function EnergyFlow({data,devices,navigate,history}:{data:Snapshot|null;devices:Device[];navigate:(view:string)=>void;history?:any}) {
   // The viewer's last choice wins; otherwise the diagram opens on wide screens only.
   const [expanded,setOpen]=useState(()=>{try{const saved=localStorage.getItem('casa-flow-expanded');if(saved!==null)return saved==='1';}catch{/* Storage may be disabled. */}return window.matchMedia('(min-width:900px)').matches;});
   const setExpanded=(next:boolean|((v:boolean)=>boolean))=>setOpen(v=>{const value=typeof next==='function'?next(v):next;try{localStorage.setItem('casa-flow-expanded',value?'1':'0');}catch{/* Storage may be disabled. */}return value;});
@@ -36,7 +54,11 @@ export default function EnergyFlow({data,devices,navigate}:{data:Snapshot|null;d
   }
   return <section className="house-energy" aria-label="Energia întregii case">
     <div className="house-energy-title"><div><span className="eyebrow">ENERGIA ÎNTREGII CASE</span><h2>Producție, stocare și consum</h2></div><span className={'flow-live '+(f.live?'online':'')}><i/>{f.live?'Live':'Fără citire recentă'}</span></div>
-    <div className="live-power-strip">{metrics.map(([id,title,kw,Icon]:any)=><button key={id} onClick={()=>{if(id==='battery'){navigate('battery');return;}setSelected(id);setExpanded(true);}} aria-label={id==='battery'?title+' · panoul bateriei':title+' · detalii'}><span><Icon size={17}/>{title}</span><strong><Num value={kw}/><small> kW</small></strong><small>{id==='battery'?format(f.soc,0)+'% SOC':id==='solar'?format(f.solarToday,1)+' kWh azi':id==='house'?'Solar '+format(f.solarHouse,2)+' kW':(gridOut?'Import ':'Export ')+format(gridOut?f.gridImport:f.gridExport,2)+' kW'}</small></button>)}</div>
+    <div className="live-power-strip">{metrics.map(([id,title,kw,Icon]:any)=>{
+      const sparkField = id === 'house' ? 'load' : id;
+      const sparkColor = id === 'solar' ? 'var(--energy-solar)' : id === 'house' ? 'var(--energy-load)' : id === 'grid' ? 'var(--energy-grid)' : 'var(--energy-battery)';
+      return <button key={id} onClick={()=>{if(id==='battery'){navigate('battery');return;}setSelected(id);setExpanded(true);}} aria-label={id==='battery'?title+' · panoul bateriei':title+' · detalii'}><span><Icon size={17}/>{title}</span><strong><Num value={kw}/><small> kW</small></strong><small>{id==='battery'?format(f.soc,0)+'% SOC':id==='solar'?format(f.solarToday,1)+' kWh azi':id==='house'?'Solar '+format(f.solarHouse,2)+' kW':(gridOut?'Import ':'Export ')+format(gridOut?f.gridImport:f.gridExport,2)+' kW'}</small><MiniSpark points={history?.points} field={sparkField} color={sparkColor}/></button>;
+    })}</div>
     <button className="flow-expand" aria-expanded={expanded} onClick={()=>setExpanded(v=>!v)}><Zap size={16}/>Flux energetic {expanded?<ChevronUp size={17}/>:<ChevronDown size={17}/>}</button>
     {expanded&&<div className="energy-live-workspace">
       <div className="flow-main">

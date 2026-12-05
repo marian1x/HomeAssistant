@@ -50,10 +50,12 @@ import {
   Wallet,
   Command,
   ArrowUpDown,
+  Palette,
+  Maximize2,
 } from "lucide-react";
 import HomeDashboard from "./HomeDashboard";
 import Dialogs from "./Dialogs";
-import { EMPTY, type Layout, arrange, move } from "./arrange";
+import { EMPTY, type Layout, arrange, move, resolvedPrefs } from "./arrange";
 import { ArrangeBar, Sortable, useSortable } from "./ArrangeMode";
 import {
   Snapshot,
@@ -93,6 +95,8 @@ const EnergyHistory = lazy(() => import("./EnergyHistory"));
 const Tesla = lazy(() => import("./Tesla"));
 const BatteryPanel = lazy(() => import("./Battery"));
 const CommandPalette = lazy(() => import("./CommandPalette"));
+const CustomizeStudio = lazy(() => import("./CustomizeStudio"));
+const WallMode = lazy(() => import("./WallMode"));
 const LocalUsers = lazy(() => import("./LocalUsers").then((m) => ({ default: m.LocalUsers })));
 const PasswordChange = lazy(() => import("./LocalUsers").then((m) => ({ default: m.PasswordChange })));
 const LOCAL_ROLES: Record<string, string> = {
@@ -191,10 +195,13 @@ function App() {
     [audit, setAudit] = useState<any[]>([]),
     [users, setUsers] = useState<any[]>([]),
     [palette, setPalette] = useState(false),
+    [studio, setStudio] = useState(false),
+    [wallMode, setWallMode] = useState(false),
     [layout, setLayout] = useState<Layout>(EMPTY),
     [arrangeInventory, setArrangeInventory] = useState(false),
     [updateAvailable, setUpdateAvailable] = useState(false);
   const initialBuild = useRef<string>("");
+  const appliedStart = useRef<boolean>(false);
   const hiddenAt = useRef<number>(0);
   useEffect(() => {
     const onVis = () => {
@@ -224,13 +231,26 @@ function App() {
   useEffect(() => {
     if (data?.layout && !layoutTimer.current) setLayout((now) => ({ ...now, ...data.layout }));
   }, [serverLayout]);
+  const prefs = useMemo(() => resolvedPrefs(layout), [layout]);
+  useEffect(() => {
+    document.documentElement.dataset.accent = prefs.accent;
+    document.documentElement.dataset.density = prefs.density;
+    document.documentElement.dataset.surface = prefs.surface;
+  }, [prefs.accent, prefs.density, prefs.surface]);
+  useEffect(() => {
+    if (appliedStart.current || !data || !layout.prefs?.start_page) return;
+    appliedStart.current = true;
+    if (!location.hash && prefs.start_page !== "overview" && routes[prefs.start_page] !== undefined) {
+      go(prefs.start_page, true);
+    }
+  }, [data, layout.prefs?.start_page, prefs.start_page]);
   const refreshUsage = () => fetch(BASE + "api/layout").then((r) => (r.ok ? r.json() : null)).then((saved) => saved && setLayout((now) => ({ ...now, usage: saved.usage || {}, usage_days: saved.usage_days }))).catch(() => {});
   const changeLayout = (change: Partial<Layout>) => setLayout((now) => {
     const next = { ...now, ...change };
     clearTimeout(layoutTimer.current);
     layoutTimer.current = window.setTimeout(() => {
       layoutTimer.current = 0;
-      post("layout", { sort: next.sort, order: next.order, groups: next.groups, favorites: next.favorites, views: next.views }).catch((e) => setNotice(e.message));
+      post("layout", { sort: next.sort, order: next.order, groups: next.groups, favorites: next.favorites, views: next.views, ...(next.prefs ? { prefs: next.prefs } : {}) }).catch((e) => setNotice(e.message));
     }, 400);
     return next;
   });
@@ -241,12 +261,28 @@ function App() {
     reveal(origin, () => { document.documentElement.dataset.theme = next; setTheme(next); });
   };
   useEffect(() => {
+    const quickPages = ["overview", "energy", "economics", "policy", "tesla", "devices"];
     const keys = (event: KeyboardEvent) => {
-      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "k") { event.preventDefault(); setPalette((open) => !open); }
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setPalette((open) => !open);
+        return;
+      }
+      if (event.ctrlKey || event.metaKey || event.altKey) return;
+      if (dialog || palette || studio || wallMode) return;
+      const t = event.target as HTMLElement | null;
+      if (t && (["INPUT", "TEXTAREA", "SELECT"].includes(t.tagName) || t.isContentEditable)) return;
+      if (event.key === "/" && data) {
+        event.preventDefault();
+        setPalette(true);
+      } else if (event.key >= "1" && event.key <= "6" && data) {
+        const dest = quickPages[Number(event.key) - 1];
+        if (dest) go(dest);
+      }
     };
     window.addEventListener("keydown", keys);
     return () => window.removeEventListener("keydown", keys);
-  }, []);
+  }, [!!data, !!dialog, palette, studio, wallMode]);
   const role = data?.user?.role || "viewer";
   const canControl = !!data?.connected && role !== "viewer",
     canConfigure =
@@ -949,12 +985,20 @@ function App() {
       ["devices", "Dispozitive", LayoutGrid], ["rules", "Automatizări", Workflow], ["settings", "Setări", Settings],
       ...(adminMode && haAdmin ? [["audit", "Jurnal", History]] : [])] as any[]).map(([key, title, icon]) => (
       { id: "page-" + key, group: "Pagini", title, icon, always: true, run: () => navigate(key) })),
+    { id: "studio", group: "Acțiuni", title: "Personalizează interfața", hint: "accent, densitate, dashboard", icon: Palette,
+      keywords: "studio culori tema widget dock layout custom", always: true, run: () => setStudio(true) },
+    { id: "wall-mode", group: "Acțiuni", title: "Mod Tabletă (ecran complet)", hint: "ceas, puteri, favorite", icon: Maximize2,
+      keywords: "wall kiosk tableta perete ecran complet", always: true, run: () => setWallMode(true) },
     { id: "theme", group: "Acțiuni", title: theme === "dark" ? "Aspect luminos" : "Aspect întunecat", icon: theme === "dark" ? Sun : Moon,
       keywords: "tema dark light noapte zi culori", always: true, run: () => switchTheme(theme === "dark" ? "light" : "dark", null) },
     { id: "calm-bg", group: "Acțiuni", title: calmBg ? "Activează fundalul animat" : "Fundal static (economie baterie)", icon: RefreshCw,
       keywords: "aurora animatie gpu baterie performanta static", always: true, run: () => setCalmBg((v) => !v) },
     ...(role === "configure" ? [{ id: "mode", group: "Acțiuni", title: adminMode ? "Revino la modul User" : "Activează modul Admin", icon: ShieldCheck,
       keywords: "administrare configurare", always: true, run: () => { setMode(adminMode ? "control" : "configure"); if (tab === "audit") go("overview", true); } }] : []),
+    ...(data?.profiles || []).map((p): PaletteItem => ({
+      id: "profile-" + p.id, group: "Profile Energie", title: p.name, hint: data?.active_profile?.id === p.id ? "activ acum" : "Politica Energie",
+      icon: Gauge, keywords: "profil energie politica", run: () => navigate("policy"),
+    })),
     ...allDevices.filter(controllable).flatMap((d): PaletteItem[] => {
       const state = d.primary, domain = state.entity_id.split(".")[0], on = state.state === "on";
       const placed = !!d.area && d.area !== "Fără cameră" && d.area !== "Fara camera", place = placed ? d.floor + " / " + d.area : "Fără cameră";
@@ -1098,8 +1142,11 @@ function App() {
             <Search size={15}/><input type="search" aria-label="Căutare rapidă" placeholder="Caută un dispozitiv..." value={quickQuery} disabled={!data} onChange={event => setQuickQuery(event.target.value)}/><button type="submit" title="Caută" aria-label="Caută" disabled={!data}><ArrowUpRight size={15}/></button>
           </form>
           <div className="top-tools">
-            <button className="palette-trigger" title="Comenzi rapide (Ctrl+K)" aria-label="Comenzi rapide" aria-haspopup="dialog" disabled={!data} onClick={() => setPalette(true)}>
+            <button className="palette-trigger" title="Comenzi rapide (Ctrl+K sau /)" aria-label="Comenzi rapide" aria-haspopup="dialog" disabled={!data} onClick={() => setPalette(true)}>
               <Command size={15}/><kbd>K</kbd>
+            </button>
+            <button className="icon-button studio-trigger" title="Personalizează interfața" aria-label="Personalizează interfața" aria-haspopup="dialog" disabled={!data} onClick={() => setStudio(true)}>
+              <Palette size={16}/>
             </button>
             <div className="theme-toggle" role="group" aria-label="Aspect">
               <button title="Aspect luminos" aria-label="Aspect luminos" aria-pressed={theme === "light"} onClick={(event) => switchTheme("light", event)}><Sun size={15}/></button>
@@ -1186,15 +1233,14 @@ function App() {
           </div>
         )}
         {tab === "overview" ? (
-          <>
-            <HomeDashboard data={data} devices={allDevices} history={history}
-              room={area} floor={deviceFloor} onLocation={(floor,room)=>{setDeviceFloor(floor);setArea(room);}}
-              canControl={canControl && !pending} control={entityControl}
-              temperature={(entity, target) => setDialog({kind: "temperature", entity, value: target, title: name(entity)})}
-              brightness={(entity, percent) => send(entity.entity_id, "set_brightness", percent)}
-              navigate={navigate} layout={layout} onLayout={changeLayout} onArrange={refreshUsage} awaiting={awaiting}/>
-            {chart()}
-          </>
+          <HomeDashboard data={data} devices={allDevices} history={history}
+            room={area} floor={deviceFloor} onLocation={(floor,room)=>{setDeviceFloor(floor);setArea(room);}}
+            canControl={canControl && !pending} canConfigure={canConfigure} control={entityControl}
+            temperature={(entity, target) => setDialog({kind: "temperature", entity, value: target, title: name(entity)})}
+            brightness={(entity, percent) => send(entity.entity_id, "set_brightness", percent)}
+            groupTurnOff={(entities, scopeLabel) => setDialog({ kind: "group_off", entities, title: "Oprești luminile din " + scopeLabel + "?" })}
+            navigate={navigate} layout={layout} onLayout={changeLayout} onArrange={refreshUsage}
+            onCustomize={() => setStudio(true)} onNotify={setNotice} awaiting={awaiting} historySlot={chart()}/>
         ) : tab === "tesla" ? (
           <Suspense fallback={<PageSkeleton label="Se încarcă datele Tesla..." rows={3} />}>
             <Tesla data={data} />
@@ -1369,6 +1415,8 @@ function App() {
                 <div className="setting-row"><span>Aspect</span><div className="theme-toggle" role="group" aria-label="Aspect cont"><button title="Luminos" aria-label="Luminos" aria-pressed={theme === "light"} onClick={(event) => switchTheme("light", event)}><Sun size={15}/></button><button title="Întunecat" aria-label="Întunecat" aria-pressed={theme === "dark"} onClick={(event) => switchTheme("dark", event)}><Moon size={15}/></button></div></div>
                 <div className="setting-row"><div><span>Fundal static (economie baterie)</span><small>Oprește animația WebGL și reduce blur-ul pe acest dispozitiv</small></div><button className="toggle" role="switch" aria-label="Fundal static" aria-checked={calmBg} onClick={() => setCalmBg((v) => !v)} /></div>
                 <div className="account-actions">
+                  <button className="button" onClick={() => setStudio(true)}><Palette size={16}/>Personalizează interfața</button>
+                  <button className="button" onClick={() => setWallMode(true)}><Maximize2 size={16}/>Mod Tabletă</button>
                   {role === "configure" && <button className="button primary" onClick={() => setMode("configure")}><ShieldCheck size={16}/>Deschide administrarea</button>}
                   <button className="button" onClick={() => setDialog({ kind: "sessions", title: "Deconectezi toate dispozitivele?" })}><LogOut size={16}/>Deconectează toate dispozitivele</button>
                 </div>
@@ -1417,6 +1465,10 @@ function App() {
                   <div className="setting-row">
                     <div><span>Fundal static (economie baterie)</span><small>Oprește animația WebGL pe acest dispozitiv</small></div>
                     <button className="toggle" role="switch" aria-label="Fundal static" aria-checked={calmBg} onClick={() => setCalmBg((v) => !v)} />
+                  </div>
+                  <div className="account-actions">
+                    <button className="button" onClick={() => setStudio(true)}><Palette size={16}/>Personalizează interfața</button>
+                    <button className="button" onClick={() => setWallMode(true)}><Maximize2 size={16}/>Mod Tabletă</button>
                   </div>
                 </section>
                 <section>
@@ -1485,25 +1537,34 @@ function App() {
           </span>
         </footer>
       </main>
-      <nav className="mobile-nav" aria-label="Navigare mobilă">
-        {[
-          ["overview", "Acasă", House],
-          ["energy", "Energie", Zap],
-          ["tesla", "Tesla", Car],
-          ["policy", "Politica", Gauge],
-          ["devices", "Dispozitive", LayoutGrid],
-        ].map(([key, title, Icon]: any) => (
-          <button
-            key={key}
-            className={tab === key ? "active" : ""}
-            aria-current={tab === key ? "page" : undefined}
-            onClick={() => navigate(key)}
-          >
-            {tab === key && <span className="dock-mark" aria-hidden="true" />}
-            <Icon size={19} />
-            {title}
-          </button>
-        ))}
+      <nav className="mobile-nav" aria-label="Navigare mobilă" style={{ gridTemplateColumns: `repeat(${prefs.mobile_dock.length}, minmax(0, 1fr))` }}>
+        {prefs.mobile_dock.map((key) => {
+          const entry = ({
+            overview: ["Acasă", House],
+            energy: ["Energie", Zap],
+            economics: ["Costuri", Wallet],
+            policy: ["Politica", Gauge],
+            tesla: ["Tesla", Car],
+            battery: ["Baterie", Battery],
+            devices: ["Dispozitive", LayoutGrid],
+            rules: ["Reguli", Workflow],
+            settings: ["Setări", Settings],
+          } as Record<string, [string, any]>)[key];
+          if (!entry) return null;
+          const [title, Icon] = entry;
+          return (
+            <button
+              key={key}
+              className={tab === key ? "active" : ""}
+              aria-current={tab === key ? "page" : undefined}
+              onClick={() => navigate(key)}
+            >
+              {tab === key && <span className="dock-mark" aria-hidden="true" />}
+              <Icon size={19} />
+              {title}
+            </button>
+          );
+        })}
       </nav>
       {notice && (
         <div className="toast" role="status">
@@ -1535,6 +1596,32 @@ function App() {
       {palette && data && (
         <Suspense fallback={null}>
           <CommandPalette items={paletteItems()} onClose={() => setPalette(false)} />
+        </Suspense>
+      )}
+      {studio && data && (
+        <Suspense fallback={null}>
+          <CustomizeStudio
+            layout={layout}
+            devices={allDevices}
+            theme={theme}
+            calmBg={calmBg}
+            onTheme={switchTheme}
+            onCalmBg={setCalmBg}
+            onLayout={changeLayout}
+            onWallMode={() => setWallMode(true)}
+            onClose={() => setStudio(false)}
+          />
+        </Suspense>
+      )}
+      {wallMode && data && (
+        <Suspense fallback={null}>
+          <WallMode
+            data={data}
+            devices={allDevices}
+            layout={layout}
+            control={entityControl}
+            onExit={() => setWallMode(false)}
+          />
         </Suspense>
       )}
     </div>

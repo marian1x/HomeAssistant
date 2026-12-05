@@ -64,6 +64,33 @@ Pentru consistență deplină între Web și Android, implementează în `androi
      `Prefs`), care oprește animația din `AuroraBackground`.
    - **Vederi custom (`/casa/api/layout`)**: acum sunt editabile din ambele părți (Web și Android)
      cu același set de 16 iconițe (`VIEW_ICONS` verificat de CI).
+   - **Preferințe interfață sincronizate per-utilizator (`/casa/api/layout` → `prefs`, adăugat 2026-12-05):**
+     - Serverul returnează acum și obiectul `prefs` în `/casa/api/layout` și în `snapshot.layout`:
+       ```json
+       {
+         "accent": "emerald | ocean | amber | indigo | terracotta | graphite",
+         "density": "compact | comfort | spacious",
+         "surface": "glass | matte | contrast",
+         "widgets": ["welcome", "energy", "devices", "history"],
+         "quick_cards": ["tesla", "battery", "profiles"],
+         "start_page": "overview | energy | economics | policy | tesla | battery | devices",
+         "home_collection": "auto | all | fav | <view_id>",
+         "mobile_dock": ["overview", "energy", "tesla", "policy", "devices"],
+         "hidden": ["<device_id>"],
+         "climate_presets": [21, 23, 25],
+         "water_presets": [43, 47, 80]
+       }
+       ```
+     - **Retrocompatibilitate garantată:** dacă Android trimite `POST /casa/api/layout` fără cheia `prefs`,
+       serverul păstrează automat `prefs` deja salvate ale utilizatorului. Android poate adopta
+       treptat `accent`, `density`, `climate_presets`, `water_presets`, `hidden`, `widgets`, `quick_cards`,
+       `start_page` și `mobile_dock` (3–5 taburi) pentru sincronizare 1:1 între Web și telefon.
+   - **Alte rafinări UX de preluat opțional pe Android:**
+     - Fallback temperatură exterioară la `sensor.home_energy_outdoor_temperature` când lipsește `weather.*`.
+     - Ascundere slider/preseturi luminozitate când lumina dimabilă este `off` (carduri egale).
+     - Stepper inline `−`/`+` pe cardurile de climatizare (deschide confirmarea cu valoarea nouă).
+     - Acțiune confirmată `Stinge luminile (N)` când sunt ≥ 2 lumini aprinse în camera/vederea curentă.
+     - Micro-sparklines în cardurile de puteri live (din `history.points`, zero apeluri API noi).
 
 4. **Contract CI & reguli critice de lucru:**
    - **Contract automat în CI (`.github/workflows/checks.yml` → `tests/model-contract.mjs`):**

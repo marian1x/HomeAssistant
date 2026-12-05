@@ -794,7 +794,39 @@ USAGE_DAYS = 30
 
 
 VIEW_ICONS = Literal['star', 'home', 'sofa', 'bed', 'kitchen', 'light', 'climate', 'power', 'car', 'sun', 'moon', 'shield', 'water', 'media', 'child', 'work']
-EMPTY_LAYOUT = {'sort': 'default', 'order': [], 'groups': [], 'favorites': [], 'views': []}
+WIDGET_ID = Literal['welcome', 'energy', 'quick_cards', 'devices', 'history']
+QUICK_CARD_ID = Literal['tesla', 'battery', 'profiles']
+DOCK_TAB = Literal['overview', 'energy', 'economics', 'policy', 'tesla', 'battery', 'devices', 'rules', 'settings']
+DEFAULT_PREFS = {
+    'density': 'comfort',
+    'accent': 'emerald',
+    'surface': 'glass',
+    'start_page': 'overview',
+    'home_collection': 'auto',
+    'widgets': ['welcome', 'energy', 'devices', 'history'],
+    'quick_cards': ['tesla', 'battery', 'profiles'],
+    'mobile_dock': ['overview', 'energy', 'tesla', 'policy', 'devices'],
+    'hidden': [],
+    'climate_presets': [21, 23, 25],
+    'water_presets': [43, 47, 80],
+}
+EMPTY_LAYOUT = {'sort': 'default', 'order': [], 'groups': [], 'favorites': [], 'views': [], 'prefs': DEFAULT_PREFS}
+
+
+class UserPrefs(BaseModel):
+    # Per-user display customization synced across devices; never mutates HA state.
+    model_config = ConfigDict(extra='forbid', strict=True)
+    density: Literal['compact', 'comfort', 'spacious'] = 'comfort'
+    accent: Literal['emerald', 'ocean', 'amber', 'indigo', 'terracotta', 'graphite'] = 'emerald'
+    surface: Literal['glass', 'matte', 'contrast'] = 'glass'
+    start_page: Literal['overview', 'energy', 'economics', 'policy', 'tesla', 'battery', 'devices'] = 'overview'
+    home_collection: Annotated[str, Field(pattern=r'^[a-z0-9-]{1,40}$')] = 'auto'
+    widgets: list[WIDGET_ID] = Field(default_factory=lambda: ['welcome', 'energy', 'devices', 'history'], max_length=5)
+    quick_cards: list[QUICK_CARD_ID] = Field(default_factory=lambda: ['tesla', 'battery', 'profiles'], max_length=3)
+    mobile_dock: list[DOCK_TAB] = Field(default_factory=lambda: ['overview', 'energy', 'tesla', 'policy', 'devices'], min_length=3, max_length=5)
+    hidden: list[LAYOUT_KEY] = Field(default_factory=list, max_length=200)
+    climate_presets: list[Annotated[int, Field(ge=16, le=30)]] = Field(default_factory=lambda: [21, 23, 25], min_length=2, max_length=4)
+    water_presets: list[Annotated[int, Field(ge=35, le=80)]] = Field(default_factory=lambda: [43, 47, 80], min_length=2, max_length=4)
 
 
 class View(BaseModel):
@@ -807,17 +839,21 @@ class View(BaseModel):
 
 
 class Layout(BaseModel):
-    # Fields left out keep their saved value, so an older client cannot erase favorites/views.
+    # Fields left out keep their saved value, so an older client cannot erase favorites/views/prefs.
     model_config = ConfigDict(extra='forbid', strict=True)
     sort: Literal['manual', 'usage', 'default'] = 'default'
     order: list[LAYOUT_KEY] = Field(default_factory=list, max_length=500)
     groups: list[Literal['lights', 'climate', 'water', 'power', 'media', 'mobility']] = Field(default_factory=list, max_length=6)
     favorites: list[LAYOUT_KEY] = Field(default_factory=list, max_length=100)
     views: list[View] = Field(default_factory=list, max_length=12)
+    prefs: UserPrefs | None = None
 
 
 def layout_of(user_id):
-    return {**EMPTY_LAYOUT, **(store.layout_get(user_id) or {})}
+    saved = store.layout_get(user_id) or {}
+    merged = {**EMPTY_LAYOUT, **saved}
+    merged['prefs'] = {**DEFAULT_PREFS, **(saved.get('prefs') or {})}
+    return merged
 
 
 @app.get(BASE + '/api/layout')
@@ -833,9 +869,15 @@ async def save_layout(data: Layout, request: Request):
     if request.headers.get('origin') != ORIGIN or not hmac.compare_digest(request.headers.get('x-csrf-token', ''), session['csrf']):
         raise Rejected('Cerere neautorizata.', 403)
     lists = [data.order, data.groups, data.favorites, [v.id for v in data.views]] + [v.items for v in data.views]
+    if data.prefs is not None:
+        lists.extend([data.prefs.widgets, data.prefs.quick_cards, data.prefs.mobile_dock, data.prefs.hidden, data.prefs.climate_presets, data.prefs.water_presets])
     if any(len(set(items)) != len(items) for items in lists):
         raise Rejected('Ordinea contine elemente duplicate.', 422)
-    store.layout_set(profile['id'], {**layout_of(profile['id']), **data.model_dump(exclude_unset=True)})
+    current = layout_of(profile['id'])
+    patch = data.model_dump(exclude_unset=True)
+    if 'prefs' in patch and patch['prefs'] is not None:
+        patch['prefs'] = {**current['prefs'], **patch['prefs']}
+    store.layout_set(profile['id'], {**current, **patch})
     publish_user(profile['id'])
     return {'saved': True}
 

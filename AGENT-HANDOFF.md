@@ -634,3 +634,30 @@ vechi despre Hue lipsa, TCL neconfigurat sau Tesla neautentificat sunt depasite.
     auto-refresh la revenirea în tab (`casa:resume` după > 2 min); mod „Fundal static (economie
     baterie)” (`data-calm-bg="1"`) și dezactivare `backdrop-filter` greu pe ecrane tactile;
     diacritice românești consistente în toată interfața web.
+- **Confirmare reală aparate, fix WebSocket HA și Personalization Studio (2026-12-05, `2045cdf` → prezent):**
+  - `server/ha.py`: `_send_lock` + `{**data, 'id': request_id}` + resetare `sequence = 0` la
+    reconectare (rezolvă eroarea HA `"Identifier values have to increase."`); `drive_id` în loc
+    de `id` în `tesla_drive` (`server/app.py` și `ha/.../__init__.py`).
+  - Confirmare reală din SSE (`src/ui.tsx`, `src/Dialogs.tsx`, `src/HomeDashboard.tsx`, `src/main.tsx`):
+    dialogurile deschise citesc live din SSE, afișează `"Aștept confirmarea aparatului (...)"`,
+    confirmă real prin toast când aparatul răspunde și avertizează onest după 45 s (zero stare optimistă).
+  - **Personalization Studio & Dashboard modular (`server/app.py` `layout.prefs`, `src/CustomizeStudio.tsx`,
+    `src/QuickCards.tsx`, `src/WallMode.tsx`, `src/EnergyFlow.tsx`, `src/HomeDashboard.tsx`, `src/nova.css`):**
+    - `prefs` salvate per-utilizator pe server în `/casa/api/layout` (retrocompatibil cu clienții
+      vechi Android care omit `prefs` — nu suprascriu preferințele salvate): 6 accente (`emerald`,
+      `ocean`, `amber`, `indigo`, `terracotta`, `graphite` — culorile energetice rămân neatinse),
+      3 densități (`compact`, `comfort`, `spacious`), 3 suprafețe (`glass`, `matte`, `contrast`),
+      ordine/vizibilitate module Acasă (`welcome`, `energy`, `quick_cards`, `devices`, `history`),
+      carduri rapide (`tesla`, `battery`, `profiles`), pagină de start, colecție implicită,
+      dock mobil personalizabil (3–5 taburi), preseturi temperatură climatizare/boiler și
+      dispozitive ascunse vizual pe Acasă.
+    - Micro-sparklines în cele 4 carduri live din `EnergyFlow` (din punctele `/api/history` existente).
+    - Acasă rafinat: bara de colecții + niveluri compactată pe 1 rând, categorii goale ascunse,
+      contor consistent `Toate` vs `Toată casa`, iconițe Lucide reale pe vederi custom,
+      luminozitate ascunsă când lumina e oprită, stepper rapid `−`/`+` pe climatizare,
+      fallback temperatură exterioară la `sensor.home_energy_outdoor_temperature`, acțiune de
+      grup confirmată `Stinge luminile (N)` (dialog `group_off`).
+    - **Mod Tabletă (`WallMode.tsx`)** fullscreen cu ceas mare, meteo, 4 puteri live, favorite și
+      `navigator.wakeLock`; CommandPalette extins + scurtături desktop (`/` și `1`–`6`).
+  - Backup și rollback Pi5: `/home/pi5/backups/home-control-20261205-025839/ROLLBACK.md`.
+  - Verificat live pe Pi5 (`170 passed` pytest, `build: bf1594541f68`, `WEB:200`, `MANIFEST:200`, `API_ANON:401`).

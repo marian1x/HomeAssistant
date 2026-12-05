@@ -4,8 +4,55 @@
 
 export type Sort = 'manual' | 'usage' | 'default';
 export type View = { id: string; name: string; icon: string; items: string[] };
-export type Layout = { sort: Sort; order: string[]; groups: string[]; favorites: string[]; views: View[]; usage: Record<string, number>; usage_days?: number };
-export const EMPTY: Layout = { sort: 'default', order: [], groups: [], favorites: [], views: [], usage: {} };
+export type Density = 'compact' | 'comfort' | 'spacious';
+export type Accent = 'emerald' | 'ocean' | 'amber' | 'indigo' | 'terracotta' | 'graphite';
+export type Surface = 'glass' | 'matte' | 'contrast';
+export type WidgetId = 'welcome' | 'energy' | 'quick_cards' | 'devices' | 'history';
+export type QuickCardId = 'tesla' | 'battery' | 'profiles';
+export type DockTab = 'overview' | 'energy' | 'economics' | 'policy' | 'tesla' | 'battery' | 'devices' | 'rules' | 'settings';
+export type StartPage = 'overview' | 'energy' | 'economics' | 'policy' | 'tesla' | 'battery' | 'devices';
+export type UserPrefs = {
+  density: Density;
+  accent: Accent;
+  surface: Surface;
+  start_page: StartPage;
+  home_collection: string;
+  widgets: WidgetId[];
+  quick_cards: QuickCardId[];
+  mobile_dock: DockTab[];
+  hidden: string[];
+  climate_presets: number[];
+  water_presets: number[];
+};
+export const DEFAULT_PREFS: UserPrefs = {
+  density: 'comfort',
+  accent: 'emerald',
+  surface: 'glass',
+  start_page: 'overview',
+  home_collection: 'auto',
+  widgets: ['welcome', 'energy', 'devices', 'history'],
+  quick_cards: ['tesla', 'battery', 'profiles'],
+  mobile_dock: ['overview', 'energy', 'tesla', 'policy', 'devices'],
+  hidden: [],
+  climate_presets: [21, 23, 25],
+  water_presets: [43, 47, 80],
+};
+export type Layout = { sort: Sort; order: string[]; groups: string[]; favorites: string[]; views: View[]; prefs?: Partial<UserPrefs>; usage: Record<string, number>; usage_days?: number };
+export const EMPTY: Layout = { sort: 'default', order: [], groups: [], favorites: [], views: [], prefs: DEFAULT_PREFS, usage: {} };
+
+export function resolvedPrefs(layout?: Layout | null): UserPrefs {
+  const p = layout?.prefs;
+  return {
+    ...DEFAULT_PREFS,
+    ...(p || {}),
+    widgets: p?.widgets?.length ? p.widgets : DEFAULT_PREFS.widgets,
+    quick_cards: p?.quick_cards ? p.quick_cards : DEFAULT_PREFS.quick_cards,
+    mobile_dock: p?.mobile_dock && p.mobile_dock.length >= 3 ? p.mobile_dock : DEFAULT_PREFS.mobile_dock,
+    hidden: p?.hidden || DEFAULT_PREFS.hidden,
+    climate_presets: p?.climate_presets?.length ? p.climate_presets : DEFAULT_PREFS.climate_presets,
+    water_presets: p?.water_presets?.length ? p.water_presets : DEFAULT_PREFS.water_presets,
+  };
+}
 
 /** Favorites / a named view (created in the browser or the APK), in the saved order. */
 export function pick<T extends Item>(items: T[], ids: string[]): T[] {

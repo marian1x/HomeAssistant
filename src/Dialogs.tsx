@@ -138,6 +138,15 @@ export default function Dialogs({
               Se închid toate sesiunile Casa ale contului tău: telefon, tabletă și browsere, inclusiv aceasta. Home
               Assistant, aplicația HA și automatizările nu sunt afectate. Te conectezi din nou cu contul HA.
             </p>
+          ) : d.kind === 'group_off' ? (
+            <>
+              <p>Oprești următoarele {(d.entities || []).length} lumini aprinse?</p>
+              <ul className="dialog-entity-list">
+                {(d.entities || []).map((e: any) => (
+                  <li key={e.entity_id}>{name(e)}</li>
+                ))}
+              </ul>
+            </>
           ) : d.kind === 'command' ? (
             <p>
               {d.entity_id === bindings.pause
@@ -496,7 +505,13 @@ export default function Dialogs({
                   location.reload();
                   return;
                 }
-                if (d.kind === 'rule') {
+                if (d.kind === 'group_off') {
+                  for (const e of d.entities || []) {
+                    await post('command', { entity_id: e.entity_id, action: 'turn_off' });
+                    track(e.entity_id, 'turn_off');
+                  }
+                  setNotice(`Trimisă comanda de oprire pentru ${(d.entities || []).length} lumini.`);
+                } else if (d.kind === 'rule') {
                   await post('rules', d.form);
                   setNotice('Regula a fost salvată oprită în HA.');
                 } else {

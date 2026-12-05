@@ -18,7 +18,7 @@ export type Snapshot = {
   floors?: { floor_id: string; name: string; level?: number }[];
   house?: HousePlan;
   // Shared server state (2026-11-25): the same in browser and APK, pushed by SSE.
-  layout?: { sort: 'manual' | 'usage' | 'default'; order: string[]; groups: string[]; favorites: string[]; views: { id: string; name: string; icon: string; items: string[] }[] } | null;
+  layout?: { sort: 'manual' | 'usage' | 'default'; order: string[]; groups: string[]; favorites: string[]; views: { id: string; name: string; icon: string; items: string[] }[]; prefs?: Record<string, any> } | null;
   profiles?: EnergyProfile[];
   active_profile?: { id: string; at: number; by: string } | null;
   policy_stamp?: number;

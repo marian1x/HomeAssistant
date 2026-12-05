@@ -114,3 +114,22 @@ def test_peer_call_enforces_strictly_increasing_ws_ids(tmp_path):
     results = asyncio.run(run())
     assert sent_ids == [1, 2, 3]
     assert [r['echo'] for r in results] == [1, 2, 3]
+
+
+def test_layout_prefs_roundtrip_and_preserves_older_clients(client):
+    signin(client)
+    csrf = client.get('/casa/api/session').json()['csrf']
+    headers = {'Origin': 'https://salavat.home.ro', 'X-CSRF-Token': csrf}
+    saved = client.post('/casa/api/layout', headers=headers, json={
+        'prefs': {'density': 'compact', 'accent': 'ocean', 'surface': 'matte', 'climate_presets': [20, 22, 24]}
+    })
+    assert saved.status_code == 200
+    # An older client (e.g. Android) posting only favorites must NOT erase prefs.
+    older = client.post('/casa/api/layout', headers=headers, json={'favorites': ['tcl']})
+    assert older.status_code == 200
+    body = client.get('/casa/api/layout').json()
+    assert body['favorites'] == ['tcl']
+    assert body['prefs']['density'] == 'compact'
+    assert body['prefs']['accent'] == 'ocean'
+    assert body['prefs']['surface'] == 'matte'
+    assert body['prefs']['climate_presets'] == [20, 22, 24]
